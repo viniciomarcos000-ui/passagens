@@ -21,7 +21,7 @@ const ddmm = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 const safeUrl = (u) => (typeof u === "string" && /^https:\/\//.test(u) ? u : null);
 const parseTs = (s) => { if (!s) return null; const t = new Date(String(s).replace(/T(\d{2}:\d{2})([+-])/, "T$1:00$2")); return isNaN(t) ? null : t; };
 const stopsTxt = (v) => (v.stops === 0 ? "Direto" : `1 parada${v.via ? " · " + v.via : ""}`) + (v.dest === "SDU" ? " · chega no Santos Dumont" : "");
-const durTxt = (v) => (v.dur ? v.dur.replace("min", "").replace(/h(\d)/, "h $1") : "");
+const durTxt = (v) => (v.dur_min ? `${Math.floor(v.dur_min / 60)}h${v.dur_min % 60 ? String(v.dur_min % 60).padStart(2, "0") : ""}` : v.dur ? v.dur.replace("min", "") : "");
 const hm = (s) => { const m = /(\d\d):(\d\d)/.exec(s || ""); return m ? +m[1] * 60 + +m[2] : 0; };
 const arrTxt = (a) => esc(String(a || "").replace("+1", "")) + (String(a).includes("+1") ? `<sup title="Chega no dia seguinte">+1</sup>` : "");
 
@@ -204,19 +204,90 @@ function renderBest() {
   const gol = safeUrl(v.link_gol), gf = safeUrl(v.link) || safeUrl(x.link_gf);
   const n = npax(), bse = raw.viagens.find((t) => t.id === data.id)?.adultos || n;
   const buy = gol || gf;
+  const ds = data.dias.map((d) => d.data), k = ds.indexOf(x.data), p = priceOf(v), rio = v.dest === "SDU" ? "Santos Dumont" : "Galeão";
   $("#best").innerHTML = `
-    <div class="hero-top"><h3 class="route">${esc(dLong(x.data))}</h3>${x.minimo_hist != null && v.total <= x.minimo_hist ? `<span class="badge">Menor já visto</span>` : ""}</div>
-    <p class="price">${money(priceOf(v))}</p>
-    <p class="price-sub">total para ${pessoas()}${n > 1 ? ` · <b>${money(Math.round(priceOf(v) / n))}</b> cada` : ""}${varTag(x.variacao)}</p>
-    <div class="facts">
-      <p>${icon("plane")}<span><b>${esc(v.dep)} → ${arrTxt(v.arr)}</b> · ${esc(v.cia)} · ${v.stops === 0 ? "direto" : `1 parada${v.via ? " em " + esc(v.via) : ""}`}${v.dest === "SDU" ? " · Santos Dumont" : ""}</span></p>
-      <p>${icon("bag")}<span>${ui.tar ? (ui.tar === "classic" ? "Com mala grande e assento" : "Flexível: remarca e reembolsa") : v.total_malas ? `Mala grande à parte · com ela: ${money(v.total_malas)}` : "Mochila e mala de mão · mala grande à parte"}</span></p>
-      ${ui.tar ? "" : `<p>${icon("check")}<span>${v.vendedor ? `Vendido por ${esc(v.vendedor)}` : "Confira quem vende antes de pagar"}</span></p>`}
+    <div class="hero-top"><button type="button" class="nav prev" data-day="${ds[k - 1] || ""}"${k > 0 ? "" : " disabled"} aria-label="Dia anterior">${icon("chev")}</button>
+      <h3 class="route">${esc(dLong(x.data))}</h3>
+      <button type="button" class="nav" data-day="${ds[k + 1] || ""}"${k < ds.length - 1 ? "" : " disabled"} aria-label="Próximo dia">${icon("chev")}</button></div>
+    ${x.minimo_hist != null && v.total <= x.minimo_hist ? `<span class="badge">Menor já visto</span>` : ""}
+    <p class="price" id="preco">${money(p)}</p>
+    <div class="pax"><div class="pax-s" role="group" aria-label="Quantas pessoas vão">
+        <button type="button" data-pax="-1" aria-label="Menos uma pessoa"${n <= 1 ? " disabled" : ""}>−</button><output aria-live="polite">${pessoas(n)}</output>
+        <button type="button" data-pax="1" aria-label="Mais uma pessoa"${n >= 9 ? " disabled" : ""}>+</button></div>
+      ${n > 1 ? `<span><b>${money(Math.round(p / n))}</b> cada</span>` : ""}</div>
+    <div class="pax-v">${varTag(x.variacao)}</div>
+    <div class="traj">
+      <div><b>${esc(v.dep)}</b><small>${esc(data.rota.de_nome)}</small></div>
+      <div class="rota${v.stops === 0 ? " ok" : ""}">${v.stops === 0 ? "direto" : `1 parada${v.via ? " em " + esc(v.via) : ""}`}<span class="via">${icon("jet")}</span>${esc(durTxt(v))}</div>
+      <div><b>${arrTxt(v.arr)}</b><small>${rio}</small></div>
     </div>
-    ${c1 ? `<button type="button" class="alt1" data-open-go="${esc(c1.id)}">Com 1 parada sai por <b>${money(priceOf(c1))}</b> (${esc(c1.cia)} ${esc(c1.dep)})${icon("chev")}</button>` : ""}
-    ${buy ? `<a class="btn" href="${esc(buy)}" target="_blank" rel="noopener">${gol ? "Comprar no site da Gol" : "Ver e comprar"}${icon("ext")}</a>` : ""}
-    ${gol && gf ? `<a class="link sm" href="${esc(gf)}" target="_blank" rel="noopener">Comparar no Google Flights</a>` : ""}
+    <div class="facts">
+      <p>${icon("check")}<span><b>${esc(v.cia)}</b>${ui.tar ? "" : v.vendedor ? ` · vendido por ${esc(v.vendedor)}` : " · confira quem vende antes de pagar"}</span></p>
+      <p>${icon("bag")}<span>${ui.tar ? (ui.tar === "classic" ? "Com mala grande e assento" : "Flexível: remarca e reembolsa") : v.total_malas ? `Mala grande à parte · com ela: ${money(v.total_malas)}` : "Mochila e mala de mão · mala grande à parte"}</span></p>
+    </div>
+    ${c1 ? `<button type="button" class="alt1" data-open-go="${esc(c1.id)}"><span>Com 1 parada sai por <b>${money(priceOf(c1))}</b> (${esc(c1.cia)} ${esc(c1.dep)})</span>${icon("chev")}</button>` : ""}
+    ${buy ? `<a class="btn" id="comprar" href="${esc(buy)}" target="_blank" rel="noopener">Ver e comprar${icon("ext")}</a>` : ""}
+    <div class="acoes"><button type="button" class="link" id="mandar">${icon("share")}<span>Compartilhar</span></button>
+      ${gol && gf ? `<a class="link" href="${esc(gf)}" target="_blank" rel="noopener">Comparar no Google</a>` : ""}</div>
     ${n !== bse ? `<p class="fine">Preço estimado para ${pessoas()}. Confira o total no site antes de pagar.</p>` : ""}`;
+  contar($("#preco"), p);
+  ui.zap = `✈️ ${data.rota.de_nome} → ${data.rota.para_nome}, ${dLong(x.data).toLowerCase()}\n${money(p)} para ${pessoas(n)}${n > 1 ? ` (${money(Math.round(p / n))} cada)` : ""}\n${v.cia} ${v.dep}, ${v.stops === 0 ? "direto" : "1 parada"}${buy ? `\nVer e comprar: ${buy}` : ""}`;
+}
+
+/* ---------- Movimento ---------- */
+const calmo = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.hidden;
+/* o preço "corre" até o valor novo */
+function contar(el, v) {
+  const de = contar.v, n = (contar.n = (contar.n || 0) + 1); contar.v = v;
+  if (de == null || de === v || calmo()) return;
+  const t0 = performance.now(), fim = money(v), D = 480;
+  el.textContent = money(de);
+  const passo = (t) => {
+    if (n !== contar.n) return;
+    const k = Math.min(1, Math.max(0, (t - t0) / D)), e = 1 - (1 - k) ** 3;
+    el.textContent = k < 1 ? money(Math.round(de + (v - de) * e)) : fim;
+    if (k < 1) requestAnimationFrame(passo);
+  };
+  requestAnimationFrame(passo);
+  setTimeout(() => { if (n === contar.n) el.textContent = fim; }, D + 200);
+}
+/* troca de dia: o cartão entra pelo lado certo e o avião faz o trajeto */
+function entrar(dir) {
+  if (calmo()) return;
+  const E = "cubic-bezier(.16,1,.3,1)";
+  if (dir) [...$("#best").children].forEach((c) => c.animate([{ transform: `translateX(${dir * 36}px)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 340, easing: E }));
+  $("#best .via .ic")?.animate([{ left: "0%" }, { left: "calc(50% - 9px)" }], { duration: 900, easing: E });
+}
+function vizinho(k) { const l = (data?.dias || []).map((x) => x.data), i = l.indexOf(ui.day); return i < 0 ? null : l[i + k] || null; }
+/* deslizar o cartão para o lado troca o dia */
+(() => {
+  const el = $("#best"); let x0 = null, y0 = 0, dx = 0, lado = false;
+  const mover = (v, anim) => [...el.children].forEach((c) => { c.style.transition = anim ? "transform .25s cubic-bezier(.16,1,.3,1)" : "none"; c.style.transform = v ? `translateX(${v}px)` : ""; });
+  el.addEventListener("touchstart", (e) => { if (e.touches.length !== 1) { x0 = null; return; } x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; dx = 0; lado = false; }, { passive: true });
+  el.addEventListener("touchmove", (e) => {
+    if (x0 == null) return;
+    dx = e.touches[0].clientX - x0;
+    if (!lado) { if (Math.abs(dx) < 10) return; if (Math.abs(e.touches[0].clientY - y0) > Math.abs(dx)) { x0 = null; return; } lado = true; }
+    mover(vizinho(dx < 0 ? 1 : -1) ? dx : dx / 4);
+  }, { passive: true });
+  const soltar = () => {
+    if (x0 == null || !lado) { x0 = null; return; }
+    x0 = null; const d = Math.abs(dx) > 60 && vizinho(dx < 0 ? 1 : -1);
+    if (d) { try { navigator.vibrate?.(8); } catch {} setDay(d); } else mover(0, true);
+  };
+  el.addEventListener("touchend", soltar); el.addEventListener("touchcancel", soltar);
+})();
+/* muda a quantidade de pessoas direto no cartão do preço */
+function mudarPax(k) {
+  const p = perfil(); if (!p) return;
+  const pax = Math.min(9, Math.max(1, p.pax + k)); if (pax === p.pax) return;
+  localStorage.setItem(PERFIL, JSON.stringify({ ...p, pax }));
+  load(raw); render();
+  ($(`#best [data-pax="${k}"]:not(:disabled)`) || $("#best [data-pax]:not(:disabled)"))?.focus({ preventScroll: true });
+}
+async function mandarVoo() {
+  if (navigator.share) { try { await navigator.share({ text: ui.zap }); } catch {} return; }
+  open("https://wa.me/?text=" + encodeURIComponent(ui.zap), "_blank", "noopener");
 }
 
 /* ---------- Comparar dias ---------- */
@@ -323,6 +394,7 @@ function renderChart() {
   const X = (t) => P.l + ((t - t0) / ((t1 - t0) || 1)) * (W - P.l - P.r);
   const Y = (v) => P.t + (1 - (v - v0) / (v1 - v0)) * (H - P.t - P.b);
   const sep = css("--sep"), lab = css("--label2");
+  const linhas = [];
   let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Evolução do menor preço por dia">`;
   for (let i = 0; i <= 3; i++) {
     const v = v0 + ((v1 - v0) * i) / 3, y = Y(v);
@@ -337,11 +409,27 @@ function renderChart() {
     const sel = dt === ui.day;
     s += `<polyline fill="none" stroke="${c}" stroke-width="${sel ? 3.2 : 1.8}" opacity="${sel ? 1 : .55}" stroke-linecap="round" stroke-linejoin="round" points="${pts.map((p) => `${X(+p.t).toFixed(1)},${Y(p[k]).toFixed(1)}`).join(" ")}"/>`;
     const last = pts[pts.length - 1];
+    linhas.push({ dt, c, sel, pts: pts.map((p) => [+p.t, p[k]]) });
     s += `<circle cx="${X(+last.t)}" cy="${Y(last[k])}" r="${sel ? 4.5 : 3}" fill="${c}"/>`;
   });
-  $("#chart").innerHTML = s + "</svg>";
+  $("#chart").innerHTML = s + `<g id="mira" hidden></g></svg>`;
+  ui.graf = { W, H, P, t0, t1, X, Y, linhas, fmt }; mirar(null);
   $("#legend").innerHTML = datas.map((dt, i) => `<button type="button" class="lg${dt === ui.day ? " on" : ""}" data-day="${dt}"><i style="background:var(${COLORS[i % COLORS.length]})"></i>${ddmm(dt)}</button>`).join("");
 }
+
+/* Passar o dedo (ou o mouse) no gráfico mostra o preço daquele momento */
+function mirar(cx) {
+  const g = ui.graf, tip = $("#tip"), m = $("#mira"); if (!g) return;
+  if (cx == null) { m?.setAttribute("hidden", ""); tip.textContent = "Passe o dedo no gráfico para ver o preço em cada momento."; return; }
+  const r = $("#chart svg").getBoundingClientRect(), x = Math.min(g.W - g.P.r, Math.max(g.P.l, ((cx - r.left) / r.width) * g.W));
+  const t = g.t0 + ((x - g.P.l) / (g.W - g.P.l - g.P.r)) * (g.t1 - g.t0);
+  const at = g.linhas.map((l) => { let q = l.pts[0]; for (const y of l.pts) { if (y[0] > t) break; q = y; } return { ...l, v: q[1] }; });
+  m.removeAttribute("hidden");
+  m.innerHTML = `<line x1="${x}" x2="${x}" y1="${g.P.t}" y2="${g.H - g.P.b}" stroke="${css("--label2")}" stroke-width="1"/>` + at.map((l) => `<circle cx="${x}" cy="${g.Y(l.v)}" r="${l.sel ? 6 : 4}" fill="${l.c}" stroke="${css("--card")}" stroke-width="2"/>`).join("");
+  tip.innerHTML = `<b>${g.fmt(t)}</b><br>` + at.map((l) => `<span><i style="background:${l.c}"></i>${ddmm(l.dt)} ${l.sel ? `<b>${money(l.v)}</b>` : money(l.v)}</span>`).join("");
+}
+["pointerdown", "pointermove"].forEach((e) => $("#chart").addEventListener(e, (ev) => mirar(ev.clientX)));
+$("#chart").addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") mirar(null); });
 
 /* ---------- Render: topo ---------- */
 function renderMeta() {
@@ -383,8 +471,10 @@ function render() {
 }
 function setDay(d, keepOpen) {
   if (!d) return;
+  const l = data.dias.map((x) => x.data), dir = Math.sign(l.indexOf(d) - l.indexOf(ui.day));
   ui.day = d; if (!keepOpen) { ui.open = null; ui.all = false; }
   renderDays(); renderBest(); renderTiles(); renderFlights(); renderChart();
+  if (dir) entrar(dir);
 }
 async function refresh() {
   if (!started) return;   // só busca depois do login e do cadastro
@@ -433,6 +523,8 @@ document.addEventListener("click", (ev) => {
   const b = ev.target.closest("button");
   if (!b || !data) return;
   if ("toastDay" in b.dataset) { $("#toast").hidden = true; if (b.dataset.toastDay) setDay(b.dataset.toastDay); scrollTo({ top: 0, behavior: smooth() }); return; }
+  if (b.dataset.pax) { mudarPax(+b.dataset.pax); return; }
+  if (b.id === "mandar") { mandarVoo(); return; }
   if (b.dataset.trip) { setTrip(b.dataset.trip); return; }
   if (b.dataset.day) { setDay(b.dataset.day); return; }
   if (b.dataset.openDay) {
@@ -483,6 +575,15 @@ async function mandar(obj) {
   const r = await fetch(raw.caixa, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(obj), signal: AbortSignal.timeout(15000) });
   if (!r.ok) throw new Error(r.status);
 }
+/* até quanto a pessoa quer pagar para receber o aviso (vai junto com a inscrição) */
+const LIM = "passagens.limite", LMAX = 900, LMIN = 500;
+const limite = () => { const v = +localStorage.getItem(LIM); return v >= LMIN && v <= LMAX ? v : LMAX; };
+const inscr = (sub) => ({ ...sub.toJSON(), max: limite() });
+function limHtml() {
+  const m = Math.min(...(data?.dias || []).map((x) => x.menor ?? Infinity)) / npax();
+  return `<label class="lim"><span>Me avise quando ficar até <b id="lim-v">${money(limite())}</b> por pessoa</span>
+    <input id="lim" type="range" min="${LMIN}" max="${LMAX}" step="50" value="${limite()}"><small>${isFinite(m) ? `Hoje o mais barato está ${money(Math.round(m))} por pessoa.` : ""}</small></label>`;
+}
 const ate = (p, ms) => Promise.race([p, new Promise((_, n) => setTimeout(() => n(new Error("demorou")), ms))]);
 async function avisos(show) {
   $("#notif").hidden = !show;
@@ -490,16 +591,16 @@ async function avisos(show) {
   const B = $("#av-body"), sub = await inscricao();
   $("#bell").classList.toggle("on", !!sub);
   if (sub) {
-    B.innerHTML = `<p class="av-on">${icon("check")}Avisos ligados neste aparelho</p>
+    B.innerHTML = `<p class="av-on">${icon("check")}Avisos ligados neste aparelho</p>${limHtml()}
       <div class="guide-b"><button id="av-test" class="btn" type="button">Testar aviso</button><button id="av-off" class="btn secondary" type="button">Desligar</button></div>`;
   } else if (ios && !standalone) {
-    B.innerHTML = `<ol class="av-steps"><li>Toque em <b>Compartilhar</b> (o quadrado com a seta, embaixo).</li><li>Toque em <b>Adicionar à Tela de Início</b>.</li><li>Abra o app pelo ícone novo e toque no sino de novo.</li></ol><p class="fine left">No iPhone, a Apple só libera avisos para apps na Tela de Início (iOS 16.4 ou mais novo).</p>`;
+    B.innerHTML = `<ol class="av-steps"><li>Toque em <b>Compartilhar</b> (o quadrado com a seta). Se não aparecer, toque antes em <b>•••</b>.</li><li>Toque em <b>Adicionar à Tela de Início</b>.</li><li>Abra o app pelo ícone novo e toque no sino de novo.</li></ol><p class="fine left">No iPhone, a Apple só libera avisos para apps na Tela de Início (iOS 16.4 ou mais novo).</p>`;
   } else if (!temPush) {
     B.innerHTML = `<p class="av-warn">Este navegador não aceita avisos. Abra o app no Chrome, Edge ou Safari atualizado.</p>`;
   } else if (Notification.permission === "denied") {
     B.innerHTML = `<p class="av-warn">Os avisos estão bloqueados para este app. Libere em Configurações → Notificações (ou no cadeado ao lado do endereço, no computador) e toque no sino de novo.</p>`;
   } else {
-    B.innerHTML = `<div class="guide-b"><button id="av-on" class="btn" type="button">${icon("bell")}Ligar avisos</button></div><p class="fine left">Quando o celular perguntar, toque em <b>Permitir</b>.</p>`;
+    B.innerHTML = `${limHtml()}<div class="guide-b"><button id="av-on" class="btn" type="button">${icon("bell")}Ligar avisos</button></div><p class="fine left">Quando o celular perguntar, toque em <b>Permitir</b>.</p>`;
   }
 }
 async function ligar() {
@@ -508,7 +609,7 @@ async function ligar() {
     if ((await Notification.requestPermission()) !== "granted") return avisos(true);
     const reg = await swReg();
     const sub = (await reg.pushManager.getSubscription()) || (await ate(reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(VAPID) }), 30000));
-    await mandar(sub.toJSON()); localStorage.setItem(AV_ENV, Date.now());
+    await mandar(inscr(sub)); localStorage.setItem(AV_ENV, Date.now());
     reg.showNotification("Avisos ligados ✓", { body: "Em alguns minutos chega um aviso de confirmação. Depois, só quando a passagem ficar barata.", icon: "icon-192.png", tag: "ligou" });
   } catch (e) {
     $("#av-body").insertAdjacentHTML("beforeend", `<p class="av-warn">Não consegui ligar agora. Confira a internet e tente de novo.</p>`);
@@ -526,12 +627,21 @@ $("#notif").addEventListener("click", async (e) => {
   if (b.id === "av-off") desligar();
   if (b.id === "av-test") (await swReg()).showNotification("Passagem barata! (teste)", { body: "É assim que o aviso aparece. Toque para abrir o app.", icon: "icon-192.png", tag: "teste" });
 });
+$("#notif").addEventListener("input", (e) => { if (e.target.id === "lim") $("#lim-v").textContent = money(+e.target.value); });
+$("#notif").addEventListener("change", async (e) => {
+  if (e.target.id !== "lim") return;
+  localStorage.setItem(LIM, e.target.value);
+  const sub = await inscricao(); if (!sub) return;
+  const s = $("#notif .lim small");
+  try { await mandar(inscr(sub)); s.textContent = "Salvo ✓ Vale a partir da próxima busca."; }
+  catch { localStorage.removeItem(AV_ENV); s.textContent = "Sem conexão agora. O app tenta salvar de novo quando você abrir."; }
+});
 $("#av-ok").addEventListener("click", () => avisos(false));
 $("#bell").addEventListener("click", () => { $("#guide").hidden = true; avisos($("#notif").hidden); if ($("#notif").hidden === false) scrollTo({ top: 0, behavior: smooth() }); });
 /* reenvia a inscrição 1 vez por dia, para nunca se perder */
 async function manterAviso() {
   const sub = await inscricao(); $("#bell").classList.toggle("on", !!sub);
-  if (sub && Date.now() - (+localStorage.getItem(AV_ENV) || 0) > 864e5) { try { await mandar(sub.toJSON()); localStorage.setItem(AV_ENV, Date.now()); } catch {} }
+  if (sub && Date.now() - (+localStorage.getItem(AV_ENV) || 0) > 864e5) { try { await mandar(inscr(sub)); localStorage.setItem(AV_ENV, Date.now()); } catch {} }
 }
 
 /* Guia de primeiro uso: aparece uma vez, volta pelo botão "?" */
@@ -543,8 +653,91 @@ function guia(show) {
   $("#inst").hidden = standalone || (!ios && !and);
   $("#inst").innerHTML = `${icon("dl")}<p><b>Deixe na tela inicial:</b> ${ios ? "toque em Compartilhar e depois em “Adicionar à Tela de Início”." : "toque no menu ⋮ do navegador e em “Adicionar à tela inicial”."}</p>`;
 }
-$("#guide-ok").addEventListener("click", () => { localStorage.setItem(GUIA, "1"); guia(false); avisos(true); return; scrollTo({ top: 0, behavior: smooth() }); });
+$("#guide-ok").addEventListener("click", () => { localStorage.setItem(GUIA, "1"); guia(false); avisos(true); });
+$("#ver-video").addEventListener("click", () => abrirVideo(true));
+$("#ver-tour").addEventListener("click", () => { localStorage.setItem(GUIA, "1"); guia(false); passeio(); });
 $("#help").addEventListener("click", () => { $("#notif").hidden = true; guia($("#guide").hidden); if (!$("#guide").hidden) scrollTo({ top: 0, behavior: smooth() }); });
+
+/* ---------- Passeio guiado: destaca os botões de verdade, um por vez ---------- */
+const PASSOS = [
+  ["#days", "Escolha o dia", "Cada quadro mostra o preço daquele dia para o seu grupo."],
+  ["#preco", "Este é o melhor voo do dia", "Direto vem primeiro. Deslize o cartão para o lado para ver o outro dia."],
+  ["#best .pax-s", "Quantas pessoas vão?", "Toque no + ou no − e o preço muda na hora."],
+  ["#comprar", "Gostou? É só comprar", "Abre o site da empresa. O pagamento é lá, nunca aqui."],
+  ["#bell", "Ligue os avisos", "O app te chama quando o preço cair, mesmo fechado."],
+];
+let passo = -1;
+function passeio() {
+  if (!data) return;
+  passo = 0; $("#tour").hidden = false; document.body.style.overflow = "hidden"; mostrarPasso();
+}
+function mostrarPasso() {
+  while (passo < PASSOS.length && !$(PASSOS[passo][0])) passo++;
+  if (passo >= PASSOS.length) return fimPasseio(true);
+  const [sel, h, p] = PASSOS[passo], el = $(sel);
+  $("#t-h").textContent = h; $("#t-p").textContent = p;
+  $("#t-next").textContent = passo === PASSOS.length - 1 ? "Ligar avisos" : "Próximo";
+  $("#t-dots").innerHTML = PASSOS.map((_, i) => `<i${i === passo ? ` class="on"` : ""}></i>`).join("");
+  if (!el.closest(".top")) el.scrollIntoView({ block: "center" });
+  focar(); $("#t-next").focus({ preventScroll: true });
+}
+function focar() {
+  if (passo < 0) return;
+  const r = $(PASSOS[passo][0]).getBoundingClientRect(), f = $("#t-foco").style, b = $("#t-box"), m = 8;
+  f.left = r.left - m + "px"; f.top = r.top - m + "px"; f.width = r.width + 2 * m + "px"; f.height = r.height + 2 * m + "px";
+  const h = b.offsetHeight, baixo = r.bottom + m + 12;
+  b.style.top = Math.max(12, Math.min(innerHeight - h - 12, baixo + h + 12 < innerHeight ? baixo : r.top - m - 12 - h)) + "px";
+}
+function fimPasseio(ok) { passo = -1; $("#tour").hidden = true; document.body.style.overflow = ""; if (ok) { scrollTo({ top: 0 }); avisos(true); } }
+$("#t-next").addEventListener("click", () => { passo++; mostrarPasso(); });
+$("#t-out").addEventListener("click", () => fimPasseio(false));
+addEventListener("resize", focar);
+addEventListener("keydown", (e) => { if (passo >= 0 && e.key === "Escape") fimPasseio(false); });
+
+/* ---------- Vídeo de boas-vindas ----------
+   Abre sozinho na primeira visita. Tenta tocar com som; se o navegador não deixar, toca sem som e oferece o botão. */
+const VISTO = "passagens.video", VSRC = "video.mp4?v=19";
+const PARTES = [[0, "Boas-vindas"], [8.39, "Entrar"], [12.1, "Seu cadastro"], [20.14, "Ligar os avisos"], [38.44, "No iPhone"], [48.99, "Escolher o dia"], [55.03, "Melhor voo do dia"], [69.96, "Comprar"], [77.69, "Outros voos e gráfico"], [84.91, "Pronto!"]];
+const V = $("#v"), DV = $("#video");
+let vPronto = false, bloq = false, falhou = false; // bloq: o navegador não deixou tocar com som
+function abrirVideo() {
+  if (!DV.showModal) return;
+  if (!vPronto) {
+    vPronto = true; V.src = VSRC;
+    $("#v-bars").innerHTML = PARTES.map(() => "<i></i>").join("");
+  }
+  $("#v-fim").hidden = true; V.currentTime = 0; if (!DV.open) { DV.showModal(); DV.focus(); }
+  V.muted = bloq = false;
+  V.play().then(somOk).catch(() => { if (!DV.open) return; V.muted = bloq = true; V.play().catch(() => pausado(true)); somOk(); });
+}
+const somOk = () => {
+  $("#v-som").hidden = !bloq; $("#v-mute").innerHTML = icon(V.muted ? "mudo" : "som");
+  $("#v-mute").setAttribute("aria-label", V.muted ? "Ligar o som" : "Tirar o som");
+};
+const pausado = (p) => ($("#v-ic").hidden = !p || !$("#v-fim").hidden);
+const parte = () => { let i = 0; PARTES.forEach((p, k) => { if (V.currentTime >= p[0] - .05) i = k; }); return i; };
+function pintar() {
+  const d = V.duration || 1, i = parte();
+  $$("#v-bars i").forEach((b, k) => { const a = PARTES[k][0], z = PARTES[k + 1]?.[0] ?? d; b.style.setProperty("--p", Math.min(1, Math.max(0, (V.currentTime - a) / (z - a)))); });
+  $("#v-cap").textContent = PARTES[i]?.[1] || "";
+  if (DV.open && !V.paused) requestAnimationFrame(pintar);
+}
+const irPara = (i) => { $("#v-fim").hidden = true; V.currentTime = PARTES[Math.max(0, Math.min(PARTES.length - 1, i))][0]; V.play().catch(() => {}); pintar(); };
+V.addEventListener("play", () => { pausado(false); pintar(); });
+V.addEventListener("pause", () => { if (!V.ended) pausado(true); });
+V.addEventListener("ended", () => { localStorage.setItem(VISTO, "todo"); $("#v-som").hidden = true; $("#v-fim").hidden = false; $("#v-ic").hidden = true; $("#v-go").focus(); });
+V.addEventListener("error", () => { if (vPronto && DV.open) { falhou = true; DV.close(); } });
+const comSom = () => { V.muted = bloq = false; V.currentTime = 0; V.play().catch(() => {}); somOk(); };
+$("#v-som").addEventListener("click", comSom);
+$("#v-mute").addEventListener("click", () => { V.muted = !V.muted; bloq = false; somOk(); });
+$("#v-pp").addEventListener("click", () => bloq ? comSom() : (V.paused ? V.play().catch(() => {}) : V.pause()));
+$("#v-prev").addEventListener("click", () => irPara(V.currentTime - PARTES[parte()][0] > 2 ? parte() : parte() - 1));
+$("#v-next").addEventListener("click", () => (parte() < PARTES.length - 1 ? irPara(parte() + 1) : (V.currentTime = V.duration)));
+$("#v-again").addEventListener("click", () => irPara(0));
+$("#v-x").addEventListener("click", () => DV.close());
+$("#v-go").addEventListener("click", () => DV.close());
+DV.addEventListener("close", () => { V.pause(); if (!falhou && !localStorage.getItem(VISTO)) localStorage.setItem(VISTO, "pulou"); globo(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden && DV.open) V.pause(); });
 
 /* ---------- Login e cadastro ----------
    O site é estático: o login só protege a tela. O cadastro fica guardado neste aparelho. */
@@ -574,7 +767,9 @@ function enter() {
   semGlobo();
   $("#gate").hidden = true; $("#app").hidden = false;
   if (raw) { load(raw); render(); }
-  if (!localStorage.getItem(GUIA)) guia(true);
+  if (!localStorage.getItem(GUIA)) {
+    if (localStorage.getItem(VISTO) === "todo") { localStorage.setItem(GUIA, "1"); avisos(true); } else guia(true);
+  }
   manterAviso();
   if (!started) { started = true; startApp(); }
 }
@@ -598,4 +793,5 @@ $("#me").addEventListener("click", () => showReg(true));
 if (localStorage.getItem(AUTH) === HASH && perfil()) enter();
 else if (localStorage.getItem(AUTH) === HASH) showReg(false);
 else { $("#gate").hidden = false; $("#login").hidden = false; }
-if (!$("#gate").hidden) globo();
+if (!localStorage.getItem(VISTO) || new URLSearchParams(location.search).has("video")) abrirVideo();
+if (!DV.open) globo(); // com o vídeo aberto, o globo espera: assim o vídeo não engasga

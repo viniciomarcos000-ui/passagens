@@ -15,7 +15,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="style.css?v=18">
+<link rel="stylesheet" href="style.css?v=19">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -30,6 +30,12 @@
   <symbol id="i-dl" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v4.5A1.5 1.5 0 0 1 16.5 20h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></g></symbol>
+  <symbol id="i-jet" viewBox="0 0 24 24"><path d="M22 12c0-1-1-1.7-2.2-1.7h-5L9.6 2.8H7.4l2.5 7.5H5.3L3.6 8H2l1 4-1 4h1.6l1.7-2.3h4.6l-2.5 7.5h2.2l5.2-7.5h5C21 13.7 22 13 22 12z" fill="currentColor"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 3.5v11M12 3.5L8 7.5M12 3.5l4 4M6.5 11H6a1.5 1.5 0 0 0-1.5 1.5V19A1.5 1.5 0 0 0 6 20.5h12a1.5 1.5 0 0 0 1.5-1.5v-6.5A1.5 1.5 0 0 0 18 11h-.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l11-6.8a.8.8 0 0 0 0-1.4l-11-6.8a.8.8 0 0 0-1.2.7z" fill="currentColor"/></symbol>
+  <symbol id="i-som" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+  <symbol id="i-mudo" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+  <symbol id="i-dedo" viewBox="0 0 24 24"><path d="M9 11.5V5.2a1.6 1.6 0 0 1 3.2 0v5l4.9 1a2.3 2.3 0 0 1 1.8 2.6l-.7 4A3.3 3.3 0 0 1 15 20.500h-2.600a4 4 0 0 1-3.100-1.500l-3.600-4.500a1.500 1.500 0 0 1 2.200-2z" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
 
@@ -65,6 +71,40 @@
 </div>
 <div id="toast" class="toast" role="alert" hidden></div>
 
+<!-- Vídeo de boas-vindas: abre sozinho na primeira visita e volta pelo botão "?" -->
+<dialog id="video" class="vid" tabindex="-1" aria-label="Vídeo: como ficar de olho nas passagens">
+  <div class="vid-in">
+    <div id="v-bars" class="vid-bars" aria-hidden="true"></div>
+    <div class="vid-top">
+      <p id="v-cap" class="vid-cap"></p>
+      <button id="v-mute" class="vbtn ico" type="button" aria-label="Ligar o som"><svg class="ic" aria-hidden="true"><use href="#i-mudo"/></svg></button>
+      <button id="v-x" class="vbtn" type="button">Pular</button>
+    </div>
+    <div class="vid-q">
+      <video id="v" playsinline preload="none" poster="video-capa.jpg"></video>
+      <button id="v-prev" class="vid-z l" type="button" aria-label="Voltar uma parte"></button>
+      <button id="v-pp" class="vid-z c" type="button" aria-label="Pausar ou continuar"></button>
+      <button id="v-next" class="vid-z r" type="button" aria-label="Próxima parte"></button>
+      <span id="v-ic" class="vid-ic" hidden><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg></span>
+      <button id="v-som" class="vid-som" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-som"/></svg><span>Toque para ouvir a voz</span></button>
+      <div id="v-fim" class="vid-fim" hidden>
+        <p>Pronto, agora é com você!</p>
+        <button id="v-go" class="btn" type="button">Começar</button>
+        <button id="v-again" class="vbtn" type="button">Ver de novo</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<!-- Passeio guiado: destaca cada botão de verdade -->
+<div id="tour" class="tour" role="dialog" aria-modal="true" aria-labelledby="t-h" hidden>
+  <div id="t-foco" class="t-foco"></div>
+  <div id="t-box" class="t-box">
+    <h2 id="t-h"></h2><p id="t-p" aria-live="polite"></p>
+    <div class="t-b"><button id="t-out" class="link" type="button">Sair</button><span id="t-dots" class="t-dots" aria-hidden="true"></span><button id="t-next" class="btn" type="button">Próximo</button></div>
+  </div>
+</div>
+
 <!-- App -->
 <div id="app" class="app" hidden>
   <header class="top">
@@ -89,10 +129,14 @@
   <main class="wrap">
     <section id="guide" class="card guide" aria-labelledby="h-guide" hidden>
       <h2 id="h-guide">Como funciona</h2>
+      <div class="ajuda">
+        <button id="ver-video" type="button"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg><span><b>Ver o vídeo</b><small>explicado com voz</small></span></button>
+        <button id="ver-tour" type="button"><svg class="ic" aria-hidden="true"><use href="#i-dedo"/></svg><span><b>Passeio</b><small>botão por botão</small></span></button>
+      </div>
       <ol class="steps">
         <li><span class="st-ic"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg></span><p><b>A gente pesquisa por você.</b> A cada 5 minutos, só em Gol, LATAM, Azul e agências conhecidas.</p></li>
         <li><span class="st-ic"><svg class="ic" aria-hidden="true"><use href="#i-star"/></svg></span><p><b>Escolha o dia.</b> Aparece o melhor voo para o seu grupo: primeiro os diretos, depois os de 1 parada.</p></li>
-        <li><span class="st-ic"><svg class="ic" aria-hidden="true"><use href="#i-ext"/></svg></span><p><b>A compra é no site da empresa.</b> Este app não vende nada: toque em “Comprar” e pague lá.</p></li>
+        <li><span class="st-ic"><svg class="ic" aria-hidden="true"><use href="#i-ext"/></svg></span><p><b>A compra é no site da empresa.</b> Este app não vende nada: toque em “Ver e comprar” e pague lá.</p></li>
         <li><span class="st-ic"><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg></span><p><b>Preço baixou?</b> Toque no sino e ligue os avisos. O app te notifica, mesmo fechado.</p></li>
       </ol>
       <div id="inst" class="inst" hidden></div>
@@ -101,7 +145,7 @@
 
     <section id="notif" class="card guide" aria-labelledby="h-notif" hidden>
       <h2 id="h-notif">Avisos de preço</h2>
-      <p class="av-s">Quando aparecer passagem barata (até R$ 900 por pessoa), este app manda uma notificação, mesmo fechado.</p>
+      <p class="av-s">O app manda uma notificação quando o preço baixar, mesmo fechado.</p>
       <div id="av-body" aria-live="polite"></div>
       <div class="guide-b"><button id="av-ok" class="btn secondary" type="button">Fechar</button></div>
     </section>
@@ -168,6 +212,7 @@
                 <button type="button" data-chart="menor_malas">Com mala grande</button>
               </div>
             </div>
+            <p class="chart-tip" id="tip" aria-live="polite"></p>
             <div class="chart" id="chart"></div>
             <div class="legend" id="legend"></div>
           </details>
@@ -177,6 +222,6 @@
     </div>
   </main>
 </div>
-<script src="app.js?v=18"></script>
+<script src="app.js?v=19"></script>
 </body>
 </html>

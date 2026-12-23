@@ -471,3 +471,90 @@ input,textarea{font-size:max(16px,1em)}
 #av-on .ic{width:18px;height:18px}
 #bell.on{background:var(--btn);color:#fff}
 #notif .guide-b + .guide-b{margin-top:10px}
+
+/* ===== v19: app mais interativo ===== */
+/* Trocar o dia pelas setas ou deslizando o cartão */
+#best{touch-action:pan-y;overflow:hidden}
+.hero-top{justify-content:space-between}
+.hero-top .route{flex:1;text-align:center}
+.nav{display:grid;place-items:center;flex:none;width:40px;height:40px;margin:-8px;border:0;border-radius:50%;background:none;color:var(--blue);cursor:pointer;transition:transform .15s}
+.nav .ic{width:16px;height:16px} .nav.prev .ic{transform:rotate(180deg)}
+.nav:active{transform:scale(.88)} .nav:disabled{color:var(--label3);cursor:default}
+.hero .price{text-align:center;margin-top:12px}
+.hero .badge{display:table;margin:10px auto 0}
+/* Pessoas direto no preço */
+.pax{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:8px;font-size:15px;color:var(--label2)}
+.pax-s{display:inline-flex;align-items:center;border-radius:99px;background:var(--fill)}
+.pax-s button{width:40px;height:40px;border:0;border-radius:50%;background:none;color:var(--blue);font-size:22px;line-height:1;cursor:pointer;transition:transform .15s}
+.pax-s button:active{transform:scale(.85)} .pax-s button:disabled{color:var(--label3);cursor:default}
+.pax-s output{min-width:78px;text-align:center;font-weight:600;color:var(--label)}
+.pax b{color:var(--label);font-weight:600}
+.pax-v{display:flex;justify-content:center;margin-top:6px} .pax-v:empty{display:none}
+/* Trajeto com o avião */
+.traj{display:flex;align-items:center;gap:12px;margin:18px 0 14px;padding-top:18px;border-top:.5px solid var(--sep)}
+.traj>div{flex:none} .traj>div:last-child{text-align:right}
+.traj b{display:block;font-size:22px;line-height:26px;font-weight:700}
+.traj small{display:block;font-size:13px;color:var(--label2)}
+.traj sup{font-size:10px;color:var(--orange);font-weight:700}
+.traj .rota{flex:1;min-width:0;text-align:center;font-size:13px;color:var(--label2)}
+.traj .rota.ok{color:var(--green);font-weight:600}
+.via{position:relative;display:block;height:18px;margin:2px 0}
+.via::before{content:"";position:absolute;left:0;right:0;top:50%;border-top:2px dotted var(--label3)}
+.via .ic{position:absolute;top:0;left:calc(50% - 9px);width:18px;height:18px;color:var(--blue);background:var(--card);box-shadow:0 0 0 3px var(--card)}
+.facts{margin:0 0 16px;padding-top:0;border-top:0}
+.acoes{display:flex;justify-content:center;flex-wrap:wrap;gap:0 22px;margin-top:4px}
+.acoes .link{display:inline-flex;align-items:center;gap:6px;text-decoration:none;min-height:44px;font-weight:600}
+.acoes .ic{width:17px;height:17px}
+.dchip{transition:background .2s,transform .15s} .dchip:active{transform:scale(.97)}
+/* Gráfico que responde ao dedo */
+#chart{touch-action:pan-y;cursor:crosshair}
+.chart-tip{min-height:38px;padding:10px 16px 0;font-size:13px;line-height:18px;color:var(--label2)}
+.chart-tip b{color:var(--label);font-weight:600}
+.chart-tip span{white-space:nowrap;margin-right:10px} .chart-tip i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}
+/* Até quanto avisar */
+.lim{display:block;margin-top:16px;font-size:15px;line-height:20px;color:var(--label2)}
+.lim b{color:var(--label);font-weight:600}
+.lim input{display:block;width:100%;height:44px;margin:2px 0 0;accent-color:var(--blue);cursor:pointer}
+.lim small{display:block;font-size:13px;line-height:18px}
+/* Ajuda: vídeo e passeio */
+.ajuda{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px}
+.ajuda button{display:flex;align-items:center;gap:10px;min-height:60px;padding:10px 12px;border:0;border-radius:12px;background:var(--blue-bg);color:var(--label);text-align:left;cursor:pointer;transition:transform .15s}
+.ajuda button:active{transform:scale(.97)}
+.ajuda .ic{width:22px;height:22px;flex:none;color:var(--blue)}
+.ajuda b{display:block;font-size:15px;line-height:19px;font-weight:600} .ajuda small{display:block;font-size:12px;line-height:16px;color:var(--label2)}
+/* Vídeo de boas-vindas */
+.vid{width:100%;height:100%;max-width:none;max-height:none;border:0;padding:0;background:#0B0B0F;color:#fff;overflow:hidden}
+.vid::backdrop{background:#0B0B0F}
+.vid-in{height:100dvh;max-width:480px;margin:0 auto;display:flex;flex-direction:column;gap:8px;
+  padding:calc(env(safe-area-inset-top) + 10px) 10px calc(env(safe-area-inset-bottom) + 10px)}
+.vid-bars{display:flex;gap:4px}
+.vid-bars i{flex:1;height:3px;border-radius:3px;background:rgba(255,255,255,.28);overflow:hidden}
+.vid-bars i::after{content:"";display:block;height:100%;width:100%;background:#fff;transform:scaleX(var(--p,0));transform-origin:left}
+.vid-top{display:flex;align-items:center;gap:8px;min-height:44px}
+.vid-cap{flex:1;min-width:0;padding-left:4px;font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vbtn{min-width:44px;height:44px;padding:0 16px;border:0;border-radius:99px;background:rgba(255,255,255,.16);color:#fff;font-size:15px;font-weight:600;cursor:pointer}
+.vbtn.ico{padding:0;display:grid;place-items:center} .vbtn .ic{width:22px;height:22px}
+.vid:focus{outline:none}
+.vid :focus-visible{outline-color:#fff}
+.vid-q{position:relative;flex:1;min-height:0;display:grid;place-items:center}
+.vid video{display:block;max-width:100%;max-height:100%;width:auto;height:100%;object-fit:contain;border-radius:18px}
+.vid-z{position:absolute;top:0;bottom:0;border:0;background:none;cursor:pointer}
+.vid-z.l{left:0;width:28%} .vid-z.c{left:28%;right:28%} .vid-z.r{right:0;width:28%}
+.vid-ic{position:absolute;display:grid;place-items:center;width:76px;height:76px;border-radius:50%;background:rgba(0,0,0,.6);pointer-events:none}
+.vid-ic .ic{width:34px;height:34px}
+.vid-som{position:absolute;top:14px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;height:52px;padding:0 22px;border:0;border-radius:99px;
+  background:#fff;color:#000;font-size:17px;font-weight:700;white-space:nowrap;cursor:pointer;box-shadow:0 8px 30px rgba(0,0,0,.35);animation:som 1.6s ease-in-out infinite}
+.vid-som .ic{width:22px;height:22px;color:#0071E3}
+@keyframes som{50%{transform:translateX(-50%) scale(1.045)}}
+.vid-fim{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;border-radius:18px;background:rgba(11,11,15,.97)}
+.vid-fim p{font-size:22px;line-height:28px;font-weight:700;text-align:center;margin-bottom:6px}
+.vid-fim .btn{max-width:280px}
+/* Passeio guiado */
+.tour{position:fixed;inset:0;z-index:18}
+.t-foco{position:absolute;border-radius:18px;box-shadow:0 0 0 200vmax rgba(0,0,0,.62);transition:all .35s cubic-bezier(.2,.8,.2,1);pointer-events:none}
+.t-box{position:absolute;left:16px;right:16px;max-width:400px;margin:0 auto;padding:16px 18px 12px;border-radius:18px;background:var(--card);box-shadow:0 12px 40px rgba(0,0,0,.3);transition:top .35s cubic-bezier(.2,.8,.2,1)}
+.t-box h2{font-size:18px;line-height:23px;font-weight:700} .t-box p{margin-top:4px;font-size:15px;line-height:20px;color:var(--label2)}
+.t-b{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px}
+.t-b .btn{width:auto;height:44px;padding:0 20px;font-size:16px}
+.t-dots{display:flex;gap:5px} .t-dots i{width:6px;height:6px;border-radius:50%;background:var(--label3)} .t-dots i.on{background:var(--blue)}
+@media (hover:hover){.nav:not(:disabled):hover,.pax-s button:not(:disabled):hover{background:var(--fill)}.ajuda button:hover{background:var(--fill2)}.vbtn:hover{background:rgba(255,255,255,.26)}}
