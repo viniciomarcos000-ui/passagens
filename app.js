@@ -654,7 +654,8 @@ function guia(show) {
   $("#inst").innerHTML = `${icon("dl")}<p><b>Deixe na tela inicial:</b> ${ios ? "toque em Compartilhar e depois em “Adicionar à Tela de Início”." : "toque no menu ⋮ do navegador e em “Adicionar à tela inicial”."}</p>`;
 }
 $("#guide-ok").addEventListener("click", () => { localStorage.setItem(GUIA, "1"); guia(false); avisos(true); });
-$("#ver-video").addEventListener("click", () => abrirVideo(true));
+$("#ver-video").addEventListener("click", () => abrirVideo());
+$("#l-video").addEventListener("click", () => abrirVideo());
 $("#ver-tour").addEventListener("click", () => { localStorage.setItem(GUIA, "1"); guia(false); passeio(); });
 $("#help").addEventListener("click", () => { $("#notif").hidden = true; guia($("#guide").hidden); if (!$("#guide").hidden) scrollTo({ top: 0, behavior: smooth() }); });
 
@@ -695,8 +696,8 @@ addEventListener("resize", focar);
 addEventListener("keydown", (e) => { if (passo >= 0 && e.key === "Escape") fimPasseio(false); });
 
 /* ---------- Vídeo de boas-vindas ----------
-   Abre sozinho na primeira visita. Tenta tocar com som; se o navegador não deixar, toca sem som e oferece o botão. */
-const VISTO = "passagens.video", VSRC = "video.mp4?v=20";
+   Abre sozinho sempre que a tela de login aparece e na primeira visita. Tenta tocar com som; se o navegador não deixar, toca sem som e oferece o botão. */
+const VISTO = "passagens.video", VSRC = "video.mp4?v=21";
 const PARTES = [[0, "Boas-vindas"], [8.48, "Entrar"], [11.96, "Seu cadastro"], [19.79, "Ligar os avisos"], [37.22, "No iPhone"], [47.51, "Escolher o dia"], [53.17, "Melhor voo do dia"], [66.18, "Comprar"], [73.26, "Outros voos e gráfico"], [80.25, "Pronto!"]];
 const V = $("#v"), DV = $("#video");
 let vPronto = false, bloq = false, falhou = false; // bloq: o navegador não deixou tocar com som
@@ -706,6 +707,7 @@ function abrirVideo() {
     vPronto = true; V.src = VSRC;
     $("#v-bars").innerHTML = PARTES.map(() => "<i></i>").join("");
   }
+  semGlobo(); // o globo 3D espera o vídeo fechar, para o vídeo não engasgar
   $("#v-fim").hidden = true; V.currentTime = 0; if (!DV.open) { DV.showModal(); DV.focus(); }
   V.muted = bloq = false;
   V.play().then(somOk).catch(() => { if (!DV.open) return; V.muted = bloq = true; V.play().catch(() => pausado(true)); somOk(); });
@@ -737,7 +739,12 @@ $("#v-again").addEventListener("click", () => irPara(0));
 $("#v-x").addEventListener("click", () => DV.close());
 $("#v-go").addEventListener("click", () => DV.close());
 DV.addEventListener("close", () => { V.pause(); if (!falhou && !localStorage.getItem(VISTO)) localStorage.setItem(VISTO, "pulou"); globo(); });
-document.addEventListener("visibilitychange", () => { if (document.hidden && DV.open) V.pause(); });
+let escondeu = false; // saiu da tela com o vídeo tocando: retoma na volta
+document.addEventListener("visibilitychange", () => {
+  if (!DV.open) return;
+  if (document.hidden) { escondeu = !V.paused; V.pause(); }
+  else if (escondeu) { escondeu = false; V.play().catch(() => {}); }
+});
 
 /* ---------- Login e cadastro ----------
    O site é estático: o login só protege a tela. O cadastro fica guardado neste aparelho. */
@@ -758,8 +765,8 @@ function paxOut() {
 /* Globo 3D atrás do login (Three.js). Sem WebGL, fica só o fundo. */
 let cena = null;
 async function globo() {
-  if (cena || $("#gate").hidden) return;
-  try { const m = await import("./cena3d.js?v=13"); if (!$("#gate").hidden && !cena) cena = m.iniciar($("#globe")); } catch {}
+  if (cena || DV.open || $("#gate").hidden) return;
+  try { const m = await import("./cena3d.js?v=13"); if (!$("#gate").hidden && !DV.open && !cena) cena = m.iniciar($("#globe")); } catch {}
   $("#gate").classList.toggle("has3d", !!cena);
 }
 function semGlobo() { cena?.parar(); cena = null; $("#gate").classList.remove("has3d"); }
@@ -788,10 +795,11 @@ $("#reg").addEventListener("submit", (e) => {
   localStorage.setItem(PERFIL, JSON.stringify({ nome, pax: regPax }));
   enter();
 });
-$("#r-out").addEventListener("click", () => { localStorage.removeItem(AUTH); $("#reg").hidden = true; $("#login").hidden = false; $("#app").hidden = true; $("#gate").hidden = false; globo(); });
+$("#r-out").addEventListener("click", () => { localStorage.removeItem(AUTH); $("#reg").hidden = true; $("#login").hidden = false; $("#app").hidden = true; $("#gate").hidden = false; abrirVideo(); });
 $("#me").addEventListener("click", () => showReg(true));
 if (localStorage.getItem(AUTH) === HASH && perfil()) enter();
 else if (localStorage.getItem(AUTH) === HASH) showReg(false);
 else { $("#gate").hidden = false; $("#login").hidden = false; }
-if (!localStorage.getItem(VISTO) || new URLSearchParams(location.search).has("video")) abrirVideo();
-if (!DV.open) globo(); // com o vídeo aberto, o globo espera: assim o vídeo não engasga
+const noLogin = !$("#gate").hidden && !$("#login").hidden;
+if (noLogin || !localStorage.getItem(VISTO) || new URLSearchParams(location.search).has("video")) abrirVideo();
+globo();

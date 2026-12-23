@@ -15,7 +15,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="style.css?v=20">
+<link rel="stylesheet" href="style.css?v=21">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -50,6 +50,7 @@
     <label class="fld"><span>Senha</span><input id="l-pass" name="password" type="password" autocomplete="current-password" required></label>
     <p id="l-err" class="gate-err" role="alert" hidden>Login ou senha incorretos.</p>
     <button class="btn" type="submit">Entrar</button>
+    <button id="l-video" class="link l-video" type="button"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg><span>Ver o vídeo</span></button>
     <p class="gate-n">Não tem login? Peça a quem te enviou o app.</p>
   </form>
   <form id="reg" class="gate-card" hidden novalidate>
@@ -81,7 +82,7 @@
       <button id="v-x" class="vbtn" type="button">Pular</button>
     </div>
     <div class="vid-q">
-      <video id="v" playsinline preload="none" poster="video-capa.jpg?v=20"></video>
+      <video id="v" playsinline preload="none" poster="video-capa.jpg?v=21"></video>
       <button id="v-prev" class="vid-z l" type="button" aria-label="Voltar uma parte"></button>
       <button id="v-pp" class="vid-z c" type="button" aria-label="Pausar ou continuar"></button>
       <button id="v-next" class="vid-z r" type="button" aria-label="Próxima parte"></button>
@@ -222,6 +223,6 @@
     </div>
   </main>
 </div>
-<script src="app.js?v=20"></script>
+<script src="app.js?v=21"></script>
 </body>
 </html>

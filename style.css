@@ -558,3 +558,5 @@ input,textarea{font-size:max(16px,1em)}
 .t-b .btn{width:auto;height:44px;padding:0 20px;font-size:16px}
 .t-dots{display:flex;gap:5px} .t-dots i{width:6px;height:6px;border-radius:50%;background:var(--label3)} .t-dots i.on{background:var(--blue)}
 @media (hover:hover){.nav:not(:disabled):hover,.pax-s button:not(:disabled):hover{background:var(--fill)}.ajuda button:hover{background:var(--fill2)}.vbtn:hover{background:rgba(255,255,255,.26)}}
+
+.l-video{display:inline-flex;align-items:center;gap:6px;font-weight:600;margin:-4px 0 -8px} .l-video .ic{width:18px;height:18px}
