@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "Passagens Rio ⇄ João Pessoa",
+  "name": "Passagens João Pessoa → Rio",
   "short_name": "Passagens",
-  "description": "Alerta de passagens só ida: Rio → João Pessoa em dezembro e João Pessoa → Rio em janeiro, atualizado a cada 5 minutos.",
+  "description": "Alerta de passagens só ida: João Pessoa → Rio, 7 a 10 de janeiro, atualizado a cada 5 minutos.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

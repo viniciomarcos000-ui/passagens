@@ -696,8 +696,8 @@ addEventListener("keydown", (e) => { if (passo >= 0 && e.key === "Escape") fimPa
 
 /* ---------- Vídeo de boas-vindas ----------
    Abre sozinho na primeira visita. Tenta tocar com som; se o navegador não deixar, toca sem som e oferece o botão. */
-const VISTO = "passagens.video", VSRC = "video.mp4?v=19";
-const PARTES = [[0, "Boas-vindas"], [8.39, "Entrar"], [12.1, "Seu cadastro"], [20.14, "Ligar os avisos"], [38.44, "No iPhone"], [48.99, "Escolher o dia"], [55.03, "Melhor voo do dia"], [69.96, "Comprar"], [77.69, "Outros voos e gráfico"], [84.91, "Pronto!"]];
+const VISTO = "passagens.video", VSRC = "video.mp4?v=20";
+const PARTES = [[0, "Boas-vindas"], [8.48, "Entrar"], [11.96, "Seu cadastro"], [19.79, "Ligar os avisos"], [37.22, "No iPhone"], [47.51, "Escolher o dia"], [53.17, "Melhor voo do dia"], [66.18, "Comprar"], [73.26, "Outros voos e gráfico"], [80.25, "Pronto!"]];
 const V = $("#v"), DV = $("#video");
 let vPronto = false, bloq = false, falhou = false; // bloq: o navegador não deixou tocar com som
 function abrirVideo() {
