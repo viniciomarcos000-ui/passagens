@@ -471,13 +471,19 @@ $("#install").addEventListener("click", async () => { if (!deferred) return; def
 const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 /* Avisos do próprio app (notificação do sistema, chega mesmo com o app fechado) */
 const VAPID = "BBpxF-PlGlp5X3ogbhBR6FjnMBBZbep1jOmdHkch8LKJ_qLxUMrYCI5T9RXx_lm5soQq_fdpAvhI3N-B66-9Tfg";
-const CAIXA = "https://ntfy.sh/passagens-inscricoes-deb47822cdadb427";   // só recebe a inscrição do aparelho
+// a inscrição vai direto para o computador que faz as buscas (endereço vem junto com os preços)
 const AV_ENV = "passagens.aviso.env";
 const temPush = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 const b64 = (s) => { const p = "=".repeat((4 - (s.length % 4)) % 4), r = atob((s + p).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(r, (c) => c.charCodeAt(0)); };
 const swReg = () => navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready);
 async function inscricao() { if (!temPush) return null; try { return await (await swReg()).pushManager.getSubscription(); } catch { return null; } }
-async function mandar(obj) { const r = await fetch(CAIXA, { method: "POST", body: JSON.stringify(obj) }); if (!r.ok) throw new Error(r.status); }
+async function mandar(obj) {
+  if (!raw?.caixa) await refresh?.();
+  if (!raw?.caixa) throw new Error("sem caixa");
+  const r = await fetch(raw.caixa, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(obj), signal: AbortSignal.timeout(15000) });
+  if (!r.ok) throw new Error(r.status);
+}
+const ate = (p, ms) => Promise.race([p, new Promise((_, n) => setTimeout(() => n(new Error("demorou")), ms))]);
 async function avisos(show) {
   $("#notif").hidden = !show;
   if (!show) return;
@@ -501,9 +507,8 @@ async function ligar() {
   try {
     if ((await Notification.requestPermission()) !== "granted") return avisos(true);
     const reg = await swReg();
-    const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(VAPID) }));
-    await mandar(sub.toJSON()); localStorage.setItem(AV_ENV, Date.now());
-    reg.showNotification("Avisos ligados ✓", { body: "Você vai receber um aviso quando a passagem ficar barata.", icon: "icon-192.png" });
+    const sub = (await reg.pushManager.getSubscription()) || (await ate(reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(VAPID) }), 30000));
+    await mandar(sub.toJSON()); localStorage.setItem(AV_ENV, Date.now());   // o computador responde com a notificação "Avisos ligados ✓"
   } catch (e) {
     $("#av-body").insertAdjacentHTML("beforeend", `<p class="av-warn">Não consegui ligar agora. Confira a internet e tente de novo.</p>`);
   }
@@ -522,10 +527,10 @@ $("#notif").addEventListener("click", async (e) => {
 });
 $("#av-ok").addEventListener("click", () => avisos(false));
 $("#bell").addEventListener("click", () => { $("#guide").hidden = true; avisos($("#notif").hidden); if ($("#notif").hidden === false) scrollTo({ top: 0, behavior: smooth() }); });
-/* reenvia a inscrição a cada 3 dias, para nunca se perder */
+/* reenvia a inscrição 1 vez por dia, para nunca se perder */
 async function manterAviso() {
   const sub = await inscricao(); $("#bell").classList.toggle("on", !!sub);
-  if (sub && Date.now() - (+localStorage.getItem(AV_ENV) || 0) > 3 * 864e5) { try { await mandar(sub.toJSON()); localStorage.setItem(AV_ENV, Date.now()); } catch {} }
+  if (sub && Date.now() - (+localStorage.getItem(AV_ENV) || 0) > 864e5) { try { await mandar(sub.toJSON()); localStorage.setItem(AV_ENV, Date.now()); } catch {} }
 }
 
 /* Guia de primeiro uso: aparece uma vez, volta pelo botão "?" */
