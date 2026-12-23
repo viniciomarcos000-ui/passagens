@@ -9,6 +9,17 @@ const COLORS = ["--c1", "--c2", "--c3", "--c4"];
 const PER = { madrugada: "Madrugada", manha: "Manhã", tarde: "Tarde", noite: "Noite" };
 const POLL_MS = 90 * 1000;
 
+/* Alguns navegadores bloqueiam o armazenamento (aba privada, cookies desligados): nesse caso vale só enquanto o app está aberto. */
+const LS = (() => {
+  const m = new Map(); let s = null;
+  try { s = window.localStorage; s.getItem("x"); } catch { s = null; }
+  return {
+    getItem(k) { if (m.has(k)) return m.get(k); try { return s ? s.getItem(k) : null; } catch { return null; } },
+    setItem(k, v) { try { s.setItem(k, v); m.delete(k); } catch { m.set(k, String(v)); } },
+    removeItem(k) { m.delete(k); try { s.removeItem(k); } catch {} },
+  };
+})();
+
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const money = (v) => (typeof v === "number" ? BRL.format(v) : "—");
@@ -17,6 +28,8 @@ const dObj = (d) => new Date(d + "T12:00:00");
 const dShort = (d) => { const t = dObj(d); return `${WD[t.getDay()]}, ${t.getDate()} ${MES[t.getMonth()]}`; };
 const MESL = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 const dLong = (d) => { const t = dObj(d); return `${WDL[t.getDay()]}, ${t.getDate()} de ${MESL[t.getMonth()]}`; };
+const isoDe = (t) => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+const hoje = () => isoDe(new Date());
 const ddmm = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 const safeUrl = (u) => (typeof u === "string" && /^https:\/\//.test(u) ? u : null);
 const parseTs = (s) => { if (!s) return null; const t = new Date(String(s).replace(/T(\d{2}:\d{2})([+-])/, "T$1:00$2")); return isNaN(t) ? null : t; };
@@ -27,12 +40,20 @@ const arrTxt = (a) => esc(String(a || "").replace("+1", "")) + (String(a).includ
 
 /* ---------- Dados ---------- */
 const REPO = "viniciomarcos000-ui/passagens";
+let apiVolta = 0; // o GitHub limita os pedidos por hora; quando o limite acaba, usa só o endereço reserva até essa hora
+async function pedir(url, opt = {}, ms = 20000) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
+  try { const r = await fetch(url, { ...opt, signal: c.signal }); return { r, corpo: r.ok ? await r.text() : "" }; } finally { clearTimeout(t); }
+}
 async function fetchData() {
-  let r;
-  try { r = await fetch(`https://api.github.com/repos/${REPO}/contents/dados.json?ref=dados`, { cache: "no-cache", headers: { Accept: "application/vnd.github.raw+json" } }); } catch {}
-  if (!r || !r.ok) r = await fetch(`https://raw.githubusercontent.com/${REPO}/dados/dados.json?t=${Date.now()}`, { cache: "no-store" });
-  if (!r.ok) throw new Error(r.status);
-  const pack = await r.json();
+  let x = null;
+  if (Date.now() > apiVolta) {
+    try { x = await pedir(`https://api.github.com/repos/${REPO}/contents/dados.json?ref=dados`, { cache: "no-cache", headers: { Accept: "application/vnd.github.raw+json" } }); } catch {}
+    if (x && (x.r.status === 403 || x.r.status === 429)) apiVolta = Math.min(Date.now() + 36e5, (+x.r.headers.get("x-ratelimit-reset") || 0) * 1000 || Date.now() + 6e5);
+  }
+  if (!x || !x.r.ok) x = await pedir(`https://raw.githubusercontent.com/${REPO}/dados/dados.json?t=${Date.now()}`, { cache: "no-store" });
+  if (!x.r.ok) throw new Error(x.r.status);
+  const pack = JSON.parse(x.corpo);
   if (!pack.viagens?.length) throw new Error("vazio");
   return pack;
 }
@@ -45,13 +66,13 @@ const TAR = {
   flex: "Inclui mala grande e permite remarcar ou pedir reembolso. Só aparece nos voos da Gol.",
 };
 const priceOf = (v) => (ui.tar && v.gol ? v.gol[ui.tar] : v.total);
-let raw = null, data = null, poll = null, tick = null, started = false;
+let raw = null, data = null, started = false;
 
 const TRIP = "passagens.viagem";
 /* ---------- Cadastro (fica só neste aparelho) ---------- */
 const PERFIL = "passagens.perfil", AUTH = "passagens.auth";
 const HASH = "424886daf0e1066c298ed7162b2ce994612e2406e2ea02c378b201b2657a8846";
-const perfil = () => { try { const p = JSON.parse(localStorage.getItem(PERFIL)); return p && p.nome && p.pax >= 1 ? p : null; } catch { return null; } };
+const perfil = () => { try { const p = JSON.parse(LS.getItem(PERFIL)); return p && p.nome && p.pax >= 1 ? p : null; } catch { return null; } };
 const npax = () => perfil()?.pax || data?.adultos || 1;
 const pessoas = (n = npax()) => (n === 1 ? "1 pessoa" : `${n} pessoas`);
 const base = (t) => t?.adultos || 1;
@@ -65,7 +86,8 @@ function useTrip(id) {
    preço por pessoa × quantidade de pessoas do cadastro. */
 function scaleTrip(t) {
   const n = npax(), b = base(t), k = n / b;
-  const c = JSON.parse(JSON.stringify(t));
+  const c = JSON.parse(JSON.stringify(t)), H = hoje();
+  if ((c.dias || []).some((x) => x.data >= H)) c.dias = c.dias.filter((x) => x.data >= H);   // dia que já passou sai da lista
   const sc = (o, keys) => keys.forEach((f) => { if (o && typeof o[f] === "number") o[f] = Math.round(o[f] * k); });
   const scTxt = (str) => String(str ?? "").replace(/R\$\s?(\d{1,3}(?:\.\d{3})*)/g, (m, v) => BRL.format(Math.round(+v.replace(/\./g, "") * k)).replace(/\u00a0/g, " "));
   const gol = (u) => (typeof u === "string" ? u.replace(/ADT=\d+/, "ADT=" + n) : u);
@@ -87,25 +109,58 @@ function scaleTrip(t) {
   (c.historico || []).forEach((h) => sc(h, ["menor", "menor_malas"]));
   (c.alerta_preco || []).forEach((a) => { sc(a, ["total"]); if (n !== b) a.link = gfLink(a.data, c, n); });
   (c.eventos || []).forEach((e) => { e.titulo = scTxt(e.titulo); e.texto = scTxt(e.texto); });
+  /* dias do calendário fora da busca principal: mesmo formato de um dia normal, só com voo direto */
+  c.cal = {};
+  const agora = new Date().getHours() * 60 + new Date().getMinutes();
+  Object.entries(c.calendario?.dias || {}).forEach(([iso, d]) => {
+    if (iso < H) return;
+    const link = gfLink(iso, c, n, true);
+    c.cal[iso] = { data: iso, fora: true, p: Math.round(d.p * k), em: d.em || c.calendario.em, link_gf: link, voos: (d.voos || []).filter((f) => iso > H || hm(f[2]) > agora).map((f, i) => {
+      const [total, cia, dep, arr, dur, dest] = f, m = /(?:(\d+)h)?(?:(\d+)min)?/.exec(dur || "") || [], h = hm(dep) / 60;
+      return { id: `c${iso}-${i}`, total: Math.round(total * k), cia, dep, arr, dur, dur_min: (+m[1] || 0) * 60 + (+m[2] || 0) || null, stops: 0, dest: dest || null,
+        periodo: h < 6 ? "madrugada" : h < 12 ? "manha" : h < 18 ? "tarde" : "noite", link, link_gol: /^gol/i.test(cia) ? golLink(iso, c, n) : null };
+    }) };
+  });
+  c.precos = {};
+  ordem(c).forEach((d) => {
+    const x = c.dias.find((y) => y.data === d), dir = x ? x.voos.filter((v) => v.stops === 0).map((v) => v.total) : [];
+    const p = dir.length ? Math.min(...dir) : c.cal[d]?.p;
+    if (p) c.precos[d] = p;
+  });
+  c.cor = cores(c.precos);
   return c;
+}
+/* todos os dias que o app conhece, em ordem */
+const ordem = (t = data) => [...new Set([...(t?.dias || []).map((x) => x.data), ...Object.keys(t?.cal || {})])].sort();
+/* Verde = mais baratos do mês, vermelho = mais caros do mês (cerca de 1 em cada 4 dias; preços iguais ficam sempre com a mesma cor). */
+function cores(precos) {
+  const mes = {}, cor = {};
+  Object.entries(precos).forEach(([d, p]) => (mes[d.slice(0, 7)] = mes[d.slice(0, 7)] || []).push([d, p]));
+  Object.values(mes).forEach((l) => {
+    const n = l.length, u = [...new Set(l.map((x) => x[1]))].sort((a, b) => a - b), max = Math.max(3, Math.round(n / 4));
+    if (n < 4 || u.length < 2) return;
+    const grupo = (ord) => { const g = new Set(); let q = 0; for (const p of ord) { const m = l.filter((x) => x[1] === p).length; if (g.size ? q + m > max : m > n * 2 / 3) break; g.add(p); q += m; } return g; };
+    const b = grupo(u), a = grupo([...u].reverse());
+    l.forEach(([d, p]) => { if (b.has(p)) cor[d] = "g"; else if (a.has(p)) cor[d] = "r"; });
+  });
+  return cor;
 }
 function setTrip(id) {
   if (!raw || id === data?.id) return;
-  useTrip(id); localStorage.setItem(TRIP, data.id);
+  useTrip(id); LS.setItem(TRIP, data.id);
   ui.day = null; ui.open = null; ui.per = ""; ui.direct = false;
   render(); flash();
 }
-function load(pack) { raw = pack; useTrip(data?.id || localStorage.getItem(TRIP) || pack.viagens[pack.viagens.length - 1]?.id); }
+function load(pack) { raw = pack; useTrip(data?.id || LS.getItem(TRIP) || pack.viagens[pack.viagens.length - 1]?.id); }
 /* Prioridade: voo direto. Só mostra 1 parada em primeiro quando o dia não tem direto. */
 const topOf = (x) => x.voos.filter((v) => v.stops === 0).sort((a, b) => priceOf(a) - priceOf(b))[0] || x.voos[0];
-const dayOf = (d) => (data?.dias || []).find((x) => x.data === d);
-const flightOf = (ref) => { if (!ref) return null; const x = dayOf(ref.data); const v = x?.voos.find((f) => f.id === ref.id); return v ? { x, v } : null; };
+const dayOf = (d) => (data?.dias || []).find((x) => x.data === d) || data?.cal?.[d];
 
 /* ---------- Pedaços ---------- */
 function varTag(x, small) {
   if (x == null || Math.abs(x) < 1) return "";
-  return x < 0 ? `<span class="var down${small ? " sm" : ""}" title="Caiu desde a busca anterior">${icon("down")}${money(Math.abs(x))}</span>`
-               : `<span class="var up${small ? " sm" : ""}" title="Subiu desde a busca anterior">${icon("up")}${money(x)}</span>`;
+  return x < 0 ? `<span class="var down${small ? " sm" : ""}" title="Caiu desde a busca anterior">${icon("down")}caiu ${money(Math.abs(x))}</span>`
+               : `<span class="var up${small ? " sm" : ""}" title="Subiu desde a busca anterior">${icon("up")}subiu ${money(x)}</span>`;
 }
 function ratingChip(v) {
   if (!v?.avaliacao) return "";
@@ -120,18 +175,15 @@ const evWhen = (s) => {
   const h = t.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }), k = (d) => d.toDateString(), o = new Date(Date.now() - 864e5);
   return (k(t) === k(new Date()) ? "hoje" : k(t) === k(o) ? "ontem" : `${t.getDate()} ${MES[t.getMonth()]}`) + " " + h;
 };
-function goalLine(best) {
-  const lim = data.alerta_max, meta = data.meta;
-  if (best == null) return "";
-  if (meta && best <= meta) return `<b>Meta de ${money(meta)} atingida</b>`;
-  const p = [];
-  if (best > lim) p.push(`faltam <b>${money(best - lim)}</b> para o limite`);
-  if (meta) p.push(`${p.length ? "" : "faltam "}<b>${money(best - meta)}</b> para a meta`);
-  return p.join(" e ");
+const vistoEm = (s) => evWhen(s).replace(/ (?=\d\d:)/, " às ");
+/* "7 a 10 de janeiro" */
+function faixaDias() {
+  const l = data.dias.map((x) => dObj(x.data)), a = l[0], b = l[l.length - 1], m = (t) => MESL[t.getMonth()];
+  return !a ? "" : +a === +b ? `${a.getDate()} de ${m(a)}` : m(a) === m(b) ? `${a.getDate()} a ${b.getDate()} de ${m(a)}` : `${a.getDate()} de ${m(a)} a ${b.getDate()} de ${m(b)}`;
 }
 function renderAlerts() {
   const ap = Array.isArray(data.alerta_preco) ? data.alerta_preco : [], ev = Array.isArray(data.eventos) ? data.eventos : [];
-  const lim = data.alerta_max, meta = data.meta;
+  const lim = data.alerta_max;
   let top = "";
   if (ap.length) {
     const b = ap[0];
@@ -143,7 +195,7 @@ function renderAlerts() {
   } else if (lim) {
     const all = data.dias.flatMap((x) => x.voos.map((v) => v.total));
     const best = all.length ? Math.min(...all) : null;
-    top = `<div class="watch">${icon("bell")}<p>Avisamos aqui quando o total para ${pessoas()} ficar abaixo de <b>${money(lim)}</b>.${best == null ? "" : ` Hoje o menor é ${money(best)}.`}</p></div>`;
+    top = `<div class="watch">${icon("bell")}<p>De ${faixaDias()}, avisamos se ficar abaixo de <b>${money(lim)}</b>.${best == null ? "" : ` Hoje o menor é ${money(best)}.`}</p></div>`;
   }
   const row = (e) => {
     const [ic, c] = EV[e.tipo] || EV.alerta;
@@ -157,25 +209,29 @@ function renderAlerts() {
 }
 
 /* ---------- Links de busca para qualquer data ---------- */
-function gfLink(iso, trip = data, n = npax()) {
+function gfLink(iso, trip = data, n = npax(), direto = false) {
   const enc = (t) => [...t].map((c) => c.charCodeAt(0));
   const ap = (tag, l) => l.flatMap((x) => [tag, 0x07, 0x08, 0x01, 0x12, 0x03, ...enc(x)]);
-  const body = [0x12, 0x0a, ...enc(iso), ...ap(0x6a, trip.de), ...ap(0x72, trip.para)];
+  const body = [0x12, 0x0a, ...enc(iso), ...(direto ? [0x28, 0] : []), ...ap(0x6a, trip.de), ...ap(0x72, trip.para)];
   const b = [0x08, 0x1c, 0x10, 0x02, 0x1a, body.length, ...body, ...Array(n).fill([0x40, 0x01]).flat(), 0x48, 0x01, 0x98, 0x01, 0x02];
   const tfs = btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   return `https://www.google.com/travel/flights/search?tfs=${tfs}&hl=pt-BR&curr=BRL&gl=BR`;
 }
-const golLink = (iso) => `https://b2c.voegol.com.br/compra/busca-parceiros?pv=br&tipo=DF&de=${data.de[0]}&para=${data.para[0]}&ida=${iso.slice(8, 10)}-${iso.slice(5, 7)}-${iso.slice(0, 4)}&ADT=${npax()}&CHD=0&INF=0`;
+const golLink = (iso, trip = data, n = npax()) => `https://b2c.voegol.com.br/compra/busca-parceiros?pv=br&tipo=DF&de=${trip.de[0]}&para=${trip.para[0]}&ida=${iso.slice(8, 10)}-${iso.slice(5, 7)}-${iso.slice(0, 4)}&ADT=${n}&CHD=0&INF=0`;
 
 /* ---------- 1. Datas ---------- */
 function renderDays() {
   const dias = data.dias || [];
+  $("#cal-b").hidden = !Object.keys(data.cal).length;
+  $("#cal-d").textContent = ui.day ? dLong(ui.day) : "Escolher a data";
+  $("#cal-b").setAttribute("aria-label", `Data da viagem: ${ui.day ? dLong(ui.day) : "nenhuma"}. Abrir o calendário de preços`);
+  $("#days-h").textContent = `Acompanhados o tempo todo: ${faixaDias()}`;
   const pr = (x) => { const v = topOf(x); return v ? priceOf(v) : Infinity; };
   const minAll = Math.min(...dias.map(pr));
   const unico = dias.filter((x) => pr(x) === minAll).length === 1;
   $("#days").innerHTML = dias.map((x) => {
     const t = dObj(x.data), on = x.data === ui.day, v = topOf(x), low = unico && pr(x) === minAll;
-    return `<button type="button" role="tab" aria-selected="${on}" class="dchip${on ? " on" : ""}" data-day="${x.data}">
+    return `<button type="button" aria-pressed="${on}" class="dchip${on ? " on" : ""}" data-day="${x.data}">
       <span class="dw">${WD[t.getDay()]} ${t.getDate()}/${String(t.getMonth() + 1).padStart(2, "0")}${x.preferida ? icon("star", "pref-ic") : ""}</span>
       <span class="dp${low ? " low" : ""}">${v ? money(priceOf(v)) : "—"}</span>
       <span class="dk">${v ? (v.stops === 0 ? "direto" : "1 parada") : "sem voo"}</span></button>`;
@@ -185,51 +241,54 @@ function renderDays() {
 /* ---------- 2. Melhor passagem do dia escolhido ---------- */
 function renderBest() {
   const x = dayOf(ui.day);
-  if (!x) {
-    const iso = ui.day;
-    if (!iso) { $("#best").innerHTML = `<div class="empty">Escolha uma data acima.</div>`; return; }
-    $("#best").innerHTML = `
-      <h3 class="route">${esc(dLong(iso))}</h3>
-      <p class="meta">A equipe ainda não pesquisa esse dia automaticamente.</p>
-      <p class="hint-in">Você pode pesquisar agora, já com só ida, ${pessoas()}, ${esc(data.rota.de_nome)} → ${esc(data.rota.para_nome)}:</p>
-      <a class="btn" href="${esc(gfLink(iso))}" target="_blank" rel="noopener">Pesquisar no Google Flights${icon("ext")}</a>
-      <a class="btn secondary" href="${esc(golLink(iso))}" target="_blank" rel="noopener">Pesquisar no site da Gol${icon("ext")}</a>
-      <p class="hint-in small">Para a equipe acompanhar esse dia a cada 5 minutos, peça no chat do OpenBot: “acompanhe também o dia ${esc(ddmm(iso))}, ${esc(data.nome)}”.</p>`;
+  if (!x) { $("#best").innerHTML = `<div class="empty">Escolha uma data acima.</div>`; return; }
+  const ds = ordem(), k = ds.indexOf(x.data), n = npax(), bse = raw.viagens.find((t) => t.id === data.id)?.adultos || n;
+  const mes = MESL[dObj(x.data).getMonth()], cor = data.cor[x.data];
+  const topo = `<div class="hero-top"><button type="button" class="nav prev" data-day="${ds[k - 1] || ""}"${k > 0 ? "" : " disabled"} aria-label="Dia anterior">${icon("chev")}</button>
+      <h3 class="route">${esc(dLong(x.data))}</h3>
+      <button type="button" class="nav" data-day="${ds[k + 1] || ""}"${k < ds.length - 1 ? "" : " disabled"} aria-label="Próximo dia">${icon("chev")}</button></div>`;
+  const selo = cor === "g" ? `<span class="badge g">Um dos dias mais baratos de ${mes}</span>` : cor === "r" ? `<span class="badge r">Um dos dias mais caros de ${mes}</span>` : "";
+  const grupo = (p) => `<div class="pax"><div class="pax-s" role="group" aria-label="Quantas pessoas vão">
+        <button type="button" data-pax="-1" aria-label="Menos uma pessoa"${n <= 1 ? " disabled" : ""}>−</button><output aria-live="polite">${pessoas(n)}</output>
+        <button type="button" data-pax="1" aria-label="Mais uma pessoa"${n >= 9 ? " disabled" : ""}>+</button></div>
+      ${n > 1 ? `<span><b>${money(Math.round(p / n))}</b> cada</span>` : ""}</div>`;
+  const estimado = n !== bse ? `<p class="fine">Preço estimado para ${pessoas()}. Confira o total no site antes de pagar.</p>` : "";
+  if (x.fora && !x.voos.length) {   // o calendário tem o preço, mas os horários ainda não foram lidos
+    $("#best").innerHTML = `${topo}${selo}<p class="price" id="preco">${money(x.p)}</p>${grupo(x.p)}
+      <div class="facts solta"><p>${icon("check")}<span><b>Voo direto</b> · preço visto ${vistoEm(x.em)}</span></p><p>${icon("clock")}<span>Os horários desse dia aparecem no Google.</span></p></div>
+      <a class="btn" id="comprar" href="${esc(x.link_gf)}" target="_blank" rel="noopener">Ver horários e comprar${icon("ext")}</a>
+      <div class="acoes"><button type="button" class="link" id="mandar">${icon("share")}<span>Compartilhar</span></button></div>${estimado}`;
+    contar($("#preco"), x.p);
+    ui.zap = `✈️ ${data.rota.de_nome} → ${data.rota.para_nome}, ${dLong(x.data).toLowerCase()}\n${money(x.p)} para ${pessoas(n)}, voo direto\nVer: ${x.link_gf}`;
     return;
   }
   const tl = ui.tar ? x.voos.filter((f) => f.gol && f.gol[ui.tar]) : x.voos;
   const v = tl.length ? topOf({ voos: tl }) : null;
   const c1 = v && v.stops === 0 ? tl.filter((f) => f.stops === 1 && priceOf(f) < priceOf(v)).sort((a, b) => priceOf(a) - priceOf(b))[0] : null;
-  if (!v) { $("#best").innerHTML = `<div class="empty">${ui.tar ? "Nenhum voo da Gol com essa tarifa nesse dia." : "Nenhum voo direto ou com 1 parada nesse dia."}</div>`; return; }
+  if (!v) { $("#best").innerHTML = `${topo}<div class="empty">${ui.tar ? "Nenhum voo da Gol com essa tarifa nesse dia." : "Nenhum voo direto ou com 1 parada nesse dia."}</div>`; return; }
   const gol = safeUrl(v.link_gol), gf = safeUrl(v.link) || safeUrl(x.link_gf);
-  const n = npax(), bse = raw.viagens.find((t) => t.id === data.id)?.adultos || n;
-  const buy = gol || gf;
-  const ds = data.dias.map((d) => d.data), k = ds.indexOf(x.data), p = priceOf(v), rio = v.dest === "SDU" ? "Santos Dumont" : "Galeão";
-  $("#best").innerHTML = `
-    <div class="hero-top"><button type="button" class="nav prev" data-day="${ds[k - 1] || ""}"${k > 0 ? "" : " disabled"} aria-label="Dia anterior">${icon("chev")}</button>
-      <h3 class="route">${esc(dLong(x.data))}</h3>
-      <button type="button" class="nav" data-day="${ds[k + 1] || ""}"${k < ds.length - 1 ? "" : " disabled"} aria-label="Próximo dia">${icon("chev")}</button></div>
-    ${x.minimo_hist != null && v.total <= x.minimo_hist ? `<span class="badge">Menor já visto</span>` : ""}
+  const buy = gol || gf, p = priceOf(v), rio = v.dest === "SDU" ? "Santos Dumont" : "Galeão";
+  /* a queda ou alta é do menor preço do dia: aparece junto do voo que mudou, não do outro */
+  const mudou = (f, peq) => f && !ui.tar && x.menor != null && Math.abs(f.total - x.menor) < 2 ? varTag(x.variacao, peq) : "";
+  $("#best").innerHTML = `${topo}
+    ${selo || (x.minimo_hist != null && v.total <= x.minimo_hist ? `<span class="badge">Menor já visto</span>` : "")}
     <p class="price" id="preco">${money(p)}</p>
-    <div class="pax"><div class="pax-s" role="group" aria-label="Quantas pessoas vão">
-        <button type="button" data-pax="-1" aria-label="Menos uma pessoa"${n <= 1 ? " disabled" : ""}>−</button><output aria-live="polite">${pessoas(n)}</output>
-        <button type="button" data-pax="1" aria-label="Mais uma pessoa"${n >= 9 ? " disabled" : ""}>+</button></div>
-      ${n > 1 ? `<span><b>${money(Math.round(p / n))}</b> cada</span>` : ""}</div>
-    <div class="pax-v">${varTag(x.variacao)}</div>
+    ${grupo(p)}
+    <div class="pax-v">${mudou(v)}</div>
     <div class="traj">
       <div><b>${esc(v.dep)}</b><small>${esc(data.rota.de_nome)}</small></div>
       <div class="rota${v.stops === 0 ? " ok" : ""}">${v.stops === 0 ? "direto" : `1 parada${v.via ? " em " + esc(v.via) : ""}`}<span class="via">${icon("jet")}</span>${esc(durTxt(v))}</div>
       <div><b>${arrTxt(v.arr)}</b><small>${rio}</small></div>
     </div>
     <div class="facts">
-      <p>${icon("check")}<span><b>${esc(v.cia)}</b>${ui.tar ? "" : v.vendedor ? ` · vendido por ${esc(v.vendedor)}` : " · confira quem vende antes de pagar"}</span></p>
+      <p>${icon("check")}<span><b>${esc(v.cia)}</b>${ui.tar ? "" : x.fora ? ` · preço visto ${vistoEm(x.em)}` : v.vendedor ? ` · vendido por ${esc(v.vendedor)}` : " · confira quem vende antes de pagar"}</span></p>
       <p>${icon("bag")}<span>${ui.tar ? (ui.tar === "classic" ? "Com mala grande e assento" : "Flexível: remarca e reembolsa") : v.total_malas ? `Mala grande à parte · com ela: ${money(v.total_malas)}` : "Mochila e mala de mão · mala grande à parte"}</span></p>
     </div>
-    ${c1 ? `<button type="button" class="alt1" data-open-go="${esc(c1.id)}"><span>Com 1 parada sai por <b>${money(priceOf(c1))}</b> (${esc(c1.cia)} ${esc(c1.dep)})</span>${icon("chev")}</button>` : ""}
+    ${c1 ? `<button type="button" class="alt1" data-open-go="${esc(c1.id)}"><span>Com 1 parada sai por <b>${money(priceOf(c1))}</b> (${esc(c1.cia)} ${esc(c1.dep)}) ${mudou(v) ? "" : mudou(c1, true)}</span>${icon("chev")}</button>` : ""}
     ${buy ? `<a class="btn" id="comprar" href="${esc(buy)}" target="_blank" rel="noopener">Ver e comprar${icon("ext")}</a>` : ""}
     <div class="acoes"><button type="button" class="link" id="mandar">${icon("share")}<span>Compartilhar</span></button>
       ${gol && gf ? `<a class="link" href="${esc(gf)}" target="_blank" rel="noopener">Comparar no Google</a>` : ""}</div>
-    ${n !== bse ? `<p class="fine">Preço estimado para ${pessoas()}. Confira o total no site antes de pagar.</p>` : ""}`;
+    ${estimado}`;
   contar($("#preco"), p);
   ui.zap = `✈️ ${data.rota.de_nome} → ${data.rota.para_nome}, ${dLong(x.data).toLowerCase()}\n${money(p)} para ${pessoas(n)}${n > 1 ? ` (${money(Math.round(p / n))} cada)` : ""}\n${v.cia} ${v.dep}, ${v.stops === 0 ? "direto" : "1 parada"}${buy ? `\nVer e comprar: ${buy}` : ""}`;
 }
@@ -258,7 +317,7 @@ function entrar(dir) {
   if (dir) [...$("#best").children].forEach((c) => c.animate([{ transform: `translateX(${dir * 36}px)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 340, easing: E }));
   $("#best .via .ic")?.animate([{ left: "0%" }, { left: "calc(50% - 9px)" }], { duration: 900, easing: E });
 }
-function vizinho(k) { const l = (data?.dias || []).map((x) => x.data), i = l.indexOf(ui.day); return i < 0 ? null : l[i + k] || null; }
+function vizinho(k) { const l = ordem(), i = l.indexOf(ui.day); return i < 0 ? null : l[i + k] || null; }
 /* deslizar o cartão para o lado troca o dia */
 (() => {
   const el = $("#best"); let x0 = null, y0 = 0, dx = 0, lado = false;
@@ -281,30 +340,13 @@ function vizinho(k) { const l = (data?.dias || []).map((x) => x.data), i = l.ind
 function mudarPax(k) {
   const p = perfil(); if (!p) return;
   const pax = Math.min(9, Math.max(1, p.pax + k)); if (pax === p.pax) return;
-  localStorage.setItem(PERFIL, JSON.stringify({ ...p, pax }));
+  LS.setItem(PERFIL, JSON.stringify({ ...p, pax }));
   load(raw); render();
   ($(`#best [data-pax="${k}"]:not(:disabled)`) || $("#best [data-pax]:not(:disabled)"))?.focus({ preventScroll: true });
 }
 async function mandarVoo() {
   if (navigator.share) { try { await navigator.share({ text: ui.zap }); } catch {} return; }
   open("https://wa.me/?text=" + encodeURIComponent(ui.zap), "_blank", "noopener");
-}
-
-/* ---------- Comparar dias ---------- */
-function renderTiles() {
-  if (!$("#tiles")) return;
-  const dias = data.dias || [];
-  const minAll = Math.min(...dias.map((x) => x.menor ?? Infinity));
-  const unico = dias.filter((x) => x.menor === minAll).length === 1;
-  $("#tiles").innerHTML = dias.map((x) => {
-    const v = x.voos[0];
-    const on = x.data === ui.day;
-    return `<button type="button" class="tile${on ? " on" : ""}${unico && x.menor === minAll ? " best" : ""}" data-day="${x.data}">
-      <div class="tile-h">${icon(x.preferida ? "star" : "plane")}${esc(dShort(x.data))}</div>
-      <div class="tile-p">${money(x.menor)}</div>
-      <div class="tile-s">${v ? `${esc(v.cia)} ${esc(v.dep)} · ${v.stops === 0 ? "direto" : "1 parada"}` : "sem voo"}</div>
-      <div class="tile-x">${x.menor_direto ? `Direto ${money(x.menor_direto)}` : "Sem direto"}${x.menor_malas ? ` · c/ mala ${money(x.menor_malas)}` : ""}</div></button>`;
-  }).join("");
 }
 
 /* ---------- 3. Lista de voos ---------- */
@@ -346,7 +388,7 @@ function flightRow(v, x) {
       <div class="fl-c">
         <div class="fl-a"><b>${esc(v.dep)} → ${arrTxt(v.arr)}</b><b>${money(priceOf(v))}</b></div>
         <div class="fl-b"><span>${esc(v.cia)} · ${v.stops === 0 ? `<span class="ok">direto</span>` : `1 parada${v.via ? " em " + esc(v.via) : ""}`}${v.dur ? " · " + esc(durTxt(v)) : ""}${v.dest === "SDU" ? " · Santos Dumont" : ""}</span>
-          <small${ui.tar || v.vendedor ? ` class="g"` : ""}>${ui.tar ? (ui.tar === "classic" ? "com mala" : "flexível") : v.vendedor ? `na ${esc(v.vendedor)}` : "loja a confirmar"}</small></div>
+          <small${ui.tar || v.vendedor ? ` class="g"` : ""}>${ui.tar ? (ui.tar === "classic" ? "com mala" : "flexível") : v.vendedor ? `na ${esc(v.vendedor)}` : x.fora ? "" : "loja a confirmar"}</small></div>
       </div>
       ${icon("chev", "chev")}
     </button>
@@ -361,6 +403,9 @@ function flightRow(v, x) {
 }
 function renderFlights() {
   const x = dayOf(ui.day);
+  $("#sec-list").hidden = !!x?.fora && !x.voos.length;
+  $("#f-tar").hidden = !!x?.fora;             // tarifas com mala só são lidas nos dias acompanhados
+  $("#fold-chart").hidden = !!x?.fora;        // o gráfico também só existe para eles
   const l = visibleFlights();
   $("#count").textContent = x ? `${l.length} ${l.length === 1 ? "voo" : "voos"}` : "";
   $("#f-direct").checked = ui.direct;
@@ -368,7 +413,7 @@ function renderFlights() {
   $$(".filters [data-per]").forEach((b) => b.classList.toggle("on", b.dataset.per === ui.per));
   $$(".filters [data-tar]").forEach((b) => b.classList.toggle("on", b.dataset.tar === ui.tar));
   $("#tar-info").textContent = TAR[ui.tar];
-  if (!x) { $("#flights").innerHTML = `<div class="empty">Escolha um dos dias acompanhados para ver a lista de voos.</div>`; return; }
+  if (!x) { $("#flights").innerHTML = `<div class="empty">Escolha uma data para ver a lista de voos.</div>`; return; }
   const act = [ui.direct && "só direto", ui.tar && (ui.tar === "classic" ? "com mala" : "flexível"), ui.per && PER[ui.per].toLowerCase(), ui.sort !== "preco" && (ui.sort === "saida" ? "mais cedo" : "mais rápido")].filter(Boolean);
   $("#f-sum").textContent = act.join(" · ");
   const MAX = 5, cut = !ui.all && l.length > MAX + 1 ? l.slice(0, MAX) : l;
@@ -379,6 +424,7 @@ function renderFlights() {
 
 /* ---------- Render: gráfico ---------- */
 function renderChart() {
+  if (!$("#fold-chart").open) return;
   const k = ui.chart;
   $$("[data-chart]").forEach((b) => b.classList.toggle("on", b.dataset.chart === k));
   const h = (data.historico || []).map((p) => ({ ...p, t: parseTs(p.em) })).filter((p) => p.t && typeof p[k] === "number");
@@ -386,7 +432,7 @@ function renderChart() {
   if (new Set(h.map((p) => +p.t)).size < 2) {
     $("#chart").innerHTML = `<div class="empty">O gráfico aparece depois da segunda busca.</div>`; $("#legend").innerHTML = ""; return;
   }
-  const W = 600, H = 210, P = { l: 46, r: 12, t: 10, b: 24 };
+  const W = Math.max(260, Math.min(720, $("#chart").clientWidth - 24)), H = 220, P = { l: 46, r: 12, t: 10, b: 24 };
   const t0 = Math.min(...h.map((p) => +p.t)), t1 = Math.max(...h.map((p) => +p.t));
   let v0 = Math.min(...h.map((p) => p[k])), v1 = Math.max(...h.map((p) => p[k]));
   if (v0 === v1) { v0 -= 200; v1 += 200; }
@@ -429,20 +475,16 @@ function mirar(cx) {
   tip.innerHTML = `<b>${g.fmt(t)}</b><br>` + at.map((l) => `<span><i style="background:${l.c}"></i>${ddmm(l.dt)} ${l.sel ? `<b>${money(l.v)}</b>` : money(l.v)}</span>`).join("");
 }
 ["pointerdown", "pointermove"].forEach((e) => $("#chart").addEventListener(e, (ev) => mirar(ev.clientX)));
+$("#fold-chart").addEventListener("toggle", () => data && renderChart());
 $("#chart").addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") mirar(null); });
 
 /* ---------- Render: topo ---------- */
 function renderMeta() {
   const t = parseTs(data.atualizado_em);
   const iv = (data.intervalo_min || 30) * 60000;
-  if (!t) { $("#updated").textContent = ""; $("#next").textContent = ""; return; }
+  if (!t) { $("#updated").textContent = ""; return; }
   const min = Math.max(0, Math.floor((Date.now() - t) / 60000));
   $("#updated").textContent = min < 1 ? "Atualizado agora" : min < 60 ? `Atualizado há ${min} min` : min < 1440 ? `Atualizado há ${Math.floor(min / 60)} h ${min % 60} min` : `Atualizado há ${Math.floor(min / 1440)} dia(s)`;
-  // próxima busca: a equipe roda a cada N minutos (múltiplos de N); os dados chegam uns minutos depois
-  const n = data.intervalo_min || 5, now = new Date(), nx = new Date(now);
-  nx.setSeconds(0, 0); nx.setMinutes(Math.floor(now.getMinutes() / n) * n + n);
-  const left = Math.max(0, Math.round((nx - now) / 1000));
-  $("#next").textContent = ` · nova busca em ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
   $("#stale").hidden = Date.now() - t <= Math.max(iv * 2 + 15 * 60000, 40 * 60000);
 }
 
@@ -457,7 +499,7 @@ function renderTrips() {
   }).join("");
   $("#sub").textContent = `${data.rota.de_nome} → ${data.rota.para_nome.replace(" de Janeiro", "")} · ${pessoas()}`;
   $("#foot").textContent = `Toque num voo para ver detalhes e comprar. Valores com taxas, total para ${pessoas()}.`;
-  const p = perfil(), b = raw.viagens.find((t) => t.id === data.id)?.adultos || npax();
+  const p = perfil();
   $("#me").textContent = p ? p.nome.trim().charAt(0).toUpperCase() : "?";
   $("#me").setAttribute("aria-label", p ? `Meu cadastro: ${p.nome}, ${pessoas()}` : "Cadastro");
   $("#me").title = p ? `${p.nome} · ${pessoas()}` : "Cadastro";
@@ -465,45 +507,63 @@ function renderTrips() {
 
 /* ---------- Ciclo ---------- */
 function render() {
-  if (!ui.day || !dayOf(ui.day)) ui.day = data.rota?.preferida && dayOf(data.rota.preferida) ? data.rota.preferida
-    : (data.destaques?.melhor?.data || data.dias?.[0]?.data);
-  renderTrips(); renderMeta(); renderAlerts(); renderDays(); renderBest(); renderTiles(); renderFlights(); renderChart();
+  if (!ui.day || !dayOf(ui.day)) ui.day = [data.rota?.preferida, data.destaques?.melhor?.data, data.dias?.[0]?.data, ordem()[0]].find((d) => d && dayOf(d)) || null;
+  renderTrips(); renderMeta(); renderAlerts(); renderDays(); renderBest(); renderFlights(); renderChart();
 }
 function setDay(d, keepOpen) {
   if (!d) return;
-  const l = data.dias.map((x) => x.data), dir = Math.sign(l.indexOf(d) - l.indexOf(ui.day));
+  const dir = !ui.day || d === ui.day ? 0 : d > ui.day ? 1 : -1;
   ui.day = d; if (!keepOpen) { ui.open = null; ui.all = false; }
-  renderDays(); renderBest(); renderTiles(); renderFlights(); renderChart();
+  if (dayOf(d)?.fora) ui.tar = "";
+  renderDays(); renderBest(); renderFlights(); renderChart();
   if (dir) entrar(dir);
 }
-async function refresh() {
+/* Busca os preços novos. Só pede quando vale a pena: app na tela e dados com mais de 4 min e meio. */
+const PACOTE = "passagens.dados";
+let pedindo = null, semRede = false, primeira = true;
+function refresh(ja = false) {
   if (!started) return;   // só busca depois do login e do cadastro
+  if (pedindo) return pedindo;
+  if (!ja && raw && !semRede && (document.hidden || Date.now() - (parseTs(raw.gerado_em) || 0) < 27e4)) { if (data) renderMeta(); return; }
+  pedindo = baixar().finally(() => { pedindo = null; });
+  return pedindo;
+}
+async function baixar() {
   try {
-    const next = await fetchData();
-    $("#error").hidden = true;
-    const first = !raw, changed = first || next.gerado_em !== raw.gerado_em;
+    const next = await fetchData(), changed = !raw || next.gerado_em !== raw.gerado_em, vazio = !raw;
+    semRede = false; $("#error").hidden = true;
     load(next);
-    if (changed) { render(); notifyNew(first); } else renderMeta();
-    if (first) requestAnimationFrame(() => $("#app").classList.add("ready")); else if (changed) flash();
+    if (changed) { LS.setItem(PACOTE, JSON.stringify(next)); render(); if (!$("#app").hidden) notifyNew(primeira); } else renderMeta();
+    primeira = false;
+    if (vazio) pronto(); else if (changed) flash();
   } catch (e) {
-    $("#error").textContent = raw ? "Sem conexão agora. Mostrando a última atualização." : "Não consegui carregar os preços. Tentando de novo sozinho.";
+    semRede = true;
+    $("#error").textContent = raw ? "Sem internet agora. Mostrando os últimos preços." : "Não consegui carregar os preços. Tentando de novo sozinho.";
     $("#error").hidden = false;
+    if (data) renderMeta();
   }
+}
+const pronto = () => requestAnimationFrame(() => $("#app").classList.add("ready"));
+/* últimos preços guardados no aparelho: o app abre na hora, mesmo sem internet */
+function guardados() {
+  try {
+    const p = JSON.parse(LS.getItem(PACOTE));
+    if (p?.viagens?.length && Date.now() - parseTs(p.gerado_em) < 3 * 864e5) { load(p); render(); pronto(); }
+  } catch { raw = data = null; }
 }
 const SEEN = "passagens.visto";
 function notifyNew(first) {
   const e = (data.eventos || [])[0];
   if (!e || !["meta", "alerta", "queda", "duvida"].includes(e.tipo)) return;
   const key = `${data.id}|${e.em}|${e.titulo}`;
-  if (localStorage.getItem(SEEN) === key) return;
-  localStorage.setItem(SEEN, key);
+  if (LS.getItem(SEEN) === key) return;
+  LS.setItem(SEEN, key);
   const t = parseTs(e.em);
-  if (first && (!t || Date.now() - t > 30 * 60000)) return;   // aviso antigo: fica só na lista
+  if (!t || Date.now() - t > (first ? 30 : 60) * 60000) return;   // aviso antigo: fica só na lista
   const head = { meta: "Meta atingida!", alerta: "Passagem barata!", queda: "O preço caiu", duvida: "Preço baixo: confira" }[e.tipo];
   $("#toast").innerHTML = `${icon("bell")}<div><b>${esc(head)}</b><p>${esc(e.titulo)}${e.data ? ` · voo de ${ddmm(e.data)}` : ""}</p><small>${esc(e.texto)}</small></div><button type="button" class="link" data-toast-day="${esc(e.data || "")}">Ver</button>`;
   $("#toast").hidden = false;
   try { navigator.vibrate?.([200, 100, 200]); } catch {}
-  try { if (document.hidden && Notification.permission === "granted") new Notification(head, { body: `${e.titulo} · ${e.texto}`, icon: "icon-192.png" }); } catch {}
   clearTimeout(notifyNew.t); notifyNew.t = setTimeout(() => ($("#toast").hidden = true), 20000);
 }
 function flash() {
@@ -511,11 +571,90 @@ function flash() {
   el.classList.remove("fresh"); void el.offsetWidth; el.classList.add("fresh");
 }
 function startApp() {
-  ["passagens.pass"].forEach((k) => { localStorage.removeItem(k); sessionStorage.removeItem(k); });
-  refresh();
-  poll = setInterval(refresh, POLL_MS);
-  tick = setInterval(() => data && renderMeta(), 1000);
+  guardados(); refresh(true);
+  setInterval(() => refresh(), POLL_MS);
+  setInterval(() => { if (data && !document.hidden) renderMeta(); }, 15000);
 }
+
+/* ---------- Botão "voltar" do celular ----------
+   Fecha o que está aberto (vídeo, calendário, passeio, cadastro) em vez de sair do app. */
+const camadas = []; let ignorar = 0, faltam = 0;
+if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+function camada(fechar) { camadas.push(fechar); if (ignorar) faltam++; else history.pushState({ camada: camadas.length }, ""); }
+function descer(fechar) {
+  const i = camadas.lastIndexOf(fechar); if (i < 0) return;
+  camadas.splice(i, 1);
+  if (faltam) faltam--; else { ignorar++; history.back(); }
+}
+addEventListener("popstate", () => {
+  if (!ignorar) { camadas.pop()?.(); return; }
+  ignorar--;
+  while (!ignorar && faltam) { faltam--; history.pushState({ camada: camadas.length }, ""); }
+});
+/* <dialog> com reserva para celulares antigos, que não têm showModal */
+const aberto = (d) => d.hasAttribute("open");
+function abrirDlg(d) {
+  if (aberto(d)) return;
+  if (d.showModal) d.showModal(); else { d.classList.add("velho"); d.setAttribute("open", ""); }
+  document.documentElement.classList.add("preso");
+  d.voltar = d.voltar || (() => fecharDlg(d)); camada(d.voltar);
+}
+function fecharDlg(d) { if (!aberto(d)) return; if (d.close) d.close(); else { d.removeAttribute("open"); d.dispatchEvent(new Event("close")); } }
+$$("dialog").forEach((d) => d.addEventListener("close", () => { if (!$$("dialog").some(aberto)) document.documentElement.classList.remove("preso"); if (d.voltar) descer(d.voltar); }));
+
+/* ---------- Calendário de preços ---------- */
+const CAL = $("#cal");
+function abrirCal() {
+  const P = data?.precos || {}, ds = Object.keys(P).sort(); if (!ds.length) return;
+  const curto = (p) => new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 }).format(p);
+  const v = ds.map((d) => P[d]), menor = Math.min(...v), maior = Math.max(...v);
+  $("#cal-s").textContent = `Voo direto, total para ${pessoas()}, em reais`;
+  const atalho = (p, c, t) => {
+    const l = ds.filter((d) => P[d] === p), m = MES[dObj(l[0]).getMonth()], mm = l.filter((d) => d.slice(0, 7) === l[0].slice(0, 7)).map((d) => dObj(d).getDate());
+    const quais = mm.length > 5 ? `${mm.length} dias de ${m}` : `${mm.length > 1 ? mm.slice(0, -1).join(", ") + " e " : ""}${mm[mm.length - 1]} ${m}`;
+    return `<button type="button" class="${c}" data-cal-ir="${l[0]}|${p}"><span>${t}</span><b>${money(p)}</b><small>${quais}</small></button>`;
+  };
+  $("#cal-a").innerHTML = atalho(menor, "g", "Mais barato") + atalho(maior, "r", "Mais caro");
+  const meses = [], a = dObj(ds[0]), z = dObj(ds[ds.length - 1]);
+  for (let t = new Date(a.getFullYear(), a.getMonth(), 1, 12); t <= z; t = new Date(t.getFullYear(), t.getMonth() + 1, 1, 12)) meses.push(t);
+  $("#cal-m").innerHTML = meses.map((t) => {
+    const y = t.getFullYear(), m = t.getMonth(), n = new Date(y, m + 1, 0).getDate(), nome = MESL[m][0].toUpperCase() + MESL[m].slice(1);
+    const pm = ds.filter((d) => +d.slice(0, 4) === y && +d.slice(5, 7) === m + 1).map((d) => P[d]);
+    const i0 = y === a.getFullYear() && m === a.getMonth() ? Math.max(1, a.getDate() - a.getDay()) : 1;   // semanas que já passaram não aparecem
+    let c = "";
+    for (let i = i0; i <= n; i++) {
+      const d = isoDe(new Date(y, m, i, 12)), p = P[d], cor = data.cor[d] || "", on = d === ui.day, pos = i === i0 ? ` style="grid-column:${new Date(y, m, i, 12).getDay() + 1}"` : "";
+      c += p ? `<button type="button" class="cd ${cor}${on ? " on" : ""}" data-cal="${d}"${pos}${on ? ` aria-current="date"` : ""} aria-label="${dLong(d)}, ${money(p)}${cor === "g" ? ", entre os mais baratos do mês" : cor === "r" ? ", entre os mais caros do mês" : ""}"><b>${i}</b><small>${curto(p)}</small></button>`
+             : `<span class="cd off"${pos}><b>${i}</b></span>`;
+    }
+    return `<section aria-label="${nome} de ${y}"><h3>${nome} ${y}<small>desde ${money(Math.min(...pm))}</small></h3>
+      <div class="cal-g"><i aria-hidden="true">D</i><i aria-hidden="true">S</i><i aria-hidden="true">T</i><i aria-hidden="true">Q</i><i aria-hidden="true">Q</i><i aria-hidden="true">S</i><i aria-hidden="true">S</i>${c}</div></section>`;
+  }).join("");
+  const n = npax(), bse = raw.viagens.find((t) => t.id === data.id)?.adultos || n;
+  $("#cal-q").textContent = `Preços vistos ${vistoEm(data.calendario?.em || data.atualizado_em)}${n !== bse ? `, estimados para ${pessoas()}` : ""}. Podem mudar até a compra.`;
+  abrirDlg(CAL);
+  const on = $("#cal-m .on"), M = $("#cal-m");
+  if (on) { M.scrollTop = on.closest("section").offsetTop; if (on.offsetTop + on.offsetHeight > M.scrollTop + M.clientHeight) on.scrollIntoView({ block: "center" }); on.focus({ preventScroll: true }); }
+}
+$("#cal-b").addEventListener("click", abrirCal);
+$("#cal-x").addEventListener("click", () => fecharDlg(CAL));
+CAL.addEventListener("click", (e) => {
+  if (e.target === CAL) { fecharDlg(CAL); return; }   // toque fora da folha
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.cal) { fecharDlg(CAL); setDay(b.dataset.cal); $("#cal-b").focus({ preventScroll: true }); return; }
+  if (b.dataset.calIr) {   // leva até o mês e faz piscar todos os dias com esse preço
+    const [d, p] = b.dataset.calIr.split("|"), alvo = $(`#cal-m [data-cal="${d}"]`);
+    $("#cal-m").scrollTo({ top: alvo.closest("section").offsetTop, behavior: smooth() });
+    $$("#cal-m [data-cal]").forEach((c) => { c.classList.remove("pisca"); if (data.precos[c.dataset.cal] === +p) { void c.offsetWidth; c.classList.add("pisca"); } });
+    alvo.focus({ preventScroll: true });
+  }
+});
+CAL.addEventListener("keydown", (e) => {   // setas andam pelos dias
+  const k = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key], a = document.activeElement?.dataset?.cal;
+  if (!k || !a) return;
+  const t = dObj(a); t.setDate(t.getDate() + k);
+  const b = $(`#cal-m [data-cal="${isoDe(t)}"]`); if (b) { e.preventDefault(); b.focus(); }
+});
 
 /* ---------- Eventos ---------- */
 const smooth = () => (matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
@@ -549,8 +688,8 @@ document.addEventListener("click", (ev) => {
 $("#f-direct").addEventListener("change", (e) => { ui.direct = e.target.checked; renderFlights(); });
 
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
-addEventListener("focus", refresh);
-addEventListener("online", refresh);
+addEventListener("focus", () => refresh());
+addEventListener("online", () => refresh());
 addEventListener("scroll", () => $(".top").classList.toggle("scrolled", scrollY > 8), { passive: true });
 matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => data && renderChart());
 
@@ -570,14 +709,14 @@ const b64 = (s) => { const p = "=".repeat((4 - (s.length % 4)) % 4), r = atob((s
 const swReg = () => navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready);
 async function inscricao() { if (!temPush) return null; try { return await (await swReg()).pushManager.getSubscription(); } catch { return null; } }
 async function mandar(obj) {
-  if (!raw?.caixa) await refresh?.();
+  if (!raw?.caixa) await refresh(true);
   if (!raw?.caixa) throw new Error("sem caixa");
-  const r = await fetch(raw.caixa, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(obj), signal: AbortSignal.timeout(15000) });
+  const { r } = await pedir(raw.caixa, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(obj) }, 15000);
   if (!r.ok) throw new Error(r.status);
 }
 /* até quanto a pessoa quer pagar para receber o aviso (vai junto com a inscrição) */
 const LIM = "passagens.limite", LMAX = 900, LMIN = 500;
-const limite = () => { const v = +localStorage.getItem(LIM); return v >= LMIN && v <= LMAX ? v : LMAX; };
+const limite = () => { const v = +LS.getItem(LIM); return v >= LMIN && v <= LMAX ? v : LMAX; };
 const inscr = (sub) => ({ ...sub.toJSON(), max: limite() });
 function limHtml() {
   const m = Math.min(...(data?.dias || []).map((x) => x.menor ?? Infinity)) / npax();
@@ -609,8 +748,8 @@ async function ligar() {
     if ((await Notification.requestPermission()) !== "granted") return avisos(true);
     const reg = await swReg();
     const sub = (await reg.pushManager.getSubscription()) || (await ate(reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(VAPID) }), 30000));
-    await mandar(inscr(sub)); localStorage.setItem(AV_ENV, Date.now());
-    reg.showNotification("Avisos ligados ✓", { body: "Em alguns minutos chega um aviso de confirmação. Depois, só quando a passagem ficar barata.", icon: "icon-192.png", tag: "ligou" });
+    await mandar(inscr(sub)); LS.setItem(AV_ENV, Date.now());
+    reg.showNotification("Avisos ligados ✓", { body: "Em alguns minutos chega um aviso de confirmação. Depois, só quando a passagem ficar barata.", icon: "icon-192.png", badge: "badge-96.png", tag: "ligou" });
   } catch (e) {
     $("#av-body").insertAdjacentHTML("beforeend", `<p class="av-warn">Não consegui ligar agora. Confira a internet e tente de novo.</p>`);
   }
@@ -619,29 +758,47 @@ async function ligar() {
 async function desligar() {
   const sub = await inscricao();
   if (sub) { try { await mandar({ sair: sub.endpoint }); } catch {} await sub.unsubscribe(); }
-  localStorage.removeItem(AV_ENV); avisos(true);
+  LS.removeItem(AV_ENV); avisos(true);
 }
 $("#notif").addEventListener("click", async (e) => {
   const b = e.target.closest("button"); if (!b) return;
   if (b.id === "av-on") ligar();
   if (b.id === "av-off") desligar();
-  if (b.id === "av-test") (await swReg()).showNotification("Passagem barata! (teste)", { body: "É assim que o aviso aparece. Toque para abrir o app.", icon: "icon-192.png", tag: "teste" });
+  if (b.id === "av-test") (await swReg()).showNotification("Passagem barata! (teste)", { body: "É assim que o aviso aparece. Toque para abrir o app.", icon: "icon-192.png", badge: "badge-96.png", tag: "teste" });
 });
 $("#notif").addEventListener("input", (e) => { if (e.target.id === "lim") $("#lim-v").textContent = money(+e.target.value); });
 $("#notif").addEventListener("change", async (e) => {
   if (e.target.id !== "lim") return;
-  localStorage.setItem(LIM, e.target.value);
+  LS.setItem(LIM, e.target.value);
   const sub = await inscricao(); if (!sub) return;
   const s = $("#notif .lim small");
   try { await mandar(inscr(sub)); s.textContent = "Salvo ✓ Vale a partir da próxima busca."; }
-  catch { localStorage.removeItem(AV_ENV); s.textContent = "Sem conexão agora. O app tenta salvar de novo quando você abrir."; }
+  catch { LS.removeItem(AV_ENV); s.textContent = "Sem conexão agora. O app tenta salvar de novo quando você abrir."; }
 });
 $("#av-ok").addEventListener("click", () => avisos(false));
 $("#bell").addEventListener("click", () => { $("#guide").hidden = true; avisos($("#notif").hidden); if ($("#notif").hidden === false) scrollTo({ top: 0, behavior: smooth() }); });
 /* reenvia a inscrição 1 vez por dia, para nunca se perder */
 async function manterAviso() {
-  const sub = await inscricao(); $("#bell").classList.toggle("on", !!sub);
-  if (sub && Date.now() - (+localStorage.getItem(AV_ENV) || 0) > 864e5) { try { await mandar(inscr(sub)); localStorage.setItem(AV_ENV, Date.now()); } catch {} }
+  let sub = await inscricao();
+  // o celular às vezes descarta a inscrição sozinho; se a pessoa já tinha ligado os avisos, liga de novo
+  if (!sub && temPush && Notification.permission === "granted" && LS.getItem(AV_ENV)) {
+    try { sub = await ate((await swReg()).pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(VAPID) }), 30000); await mandar(inscr(sub)); LS.setItem(AV_ENV, Date.now()); } catch {}
+  }
+  $("#bell").classList.toggle("on", !!sub);
+  if (sub && Date.now() - (+LS.getItem(AV_ENV) || 0) > 864e5) { try { await mandar(inscr(sub)); LS.setItem(AV_ENV, Date.now()); } catch {} }
+}
+
+/* App sempre na última versão: confere sozinho e troca quando a pessoa não está usando */
+if ("serviceWorker" in navigator) {
+  const tinha = !!navigator.serviceWorker.controller; let nova = false, visto = Date.now();
+  const trocar = () => { if (nova && !camadas.length && $("#gate").hidden) { nova = false; location.reload(); } };
+  swReg().catch(() => {});
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (!tinha) return; nova = true; if (document.hidden) trocar(); });
+  navigator.serviceWorker.addEventListener("message", (e) => { if (e.data === "aviso") { refresh(true); scrollTo({ top: 0 }); } });
+  document.addEventListener("visibilitychange", () => {
+    trocar();
+    if (!document.hidden && Date.now() - visto > 9e5) { visto = Date.now(); navigator.serviceWorker.getRegistration().then((r) => r?.update()).catch(() => {}); }
+  });
 }
 
 /* Guia de primeiro uso: aparece uma vez, volta pelo botão "?" */
@@ -653,15 +810,15 @@ function guia(show) {
   $("#inst").hidden = standalone || (!ios && !and);
   $("#inst").innerHTML = `${icon("dl")}<p><b>Deixe na tela inicial:</b> ${ios ? "toque em Compartilhar e depois em “Adicionar à Tela de Início”." : "toque no menu ⋮ do navegador e em “Adicionar à tela inicial”."}</p>`;
 }
-$("#guide-ok").addEventListener("click", () => { localStorage.setItem(GUIA, "1"); guia(false); avisos(true); });
+$("#guide-ok").addEventListener("click", () => { LS.setItem(GUIA, "1"); guia(false); avisos(true); });
 $("#ver-video").addEventListener("click", () => abrirVideo());
 $("#l-video").addEventListener("click", () => abrirVideo());
-$("#ver-tour").addEventListener("click", () => { localStorage.setItem(GUIA, "1"); guia(false); passeio(); });
+$("#ver-tour").addEventListener("click", () => { LS.setItem(GUIA, "1"); guia(false); passeio(); });
 $("#help").addEventListener("click", () => { $("#notif").hidden = true; guia($("#guide").hidden); if (!$("#guide").hidden) scrollTo({ top: 0, behavior: smooth() }); });
 
 /* ---------- Passeio guiado: destaca os botões de verdade, um por vez ---------- */
 const PASSOS = [
-  ["#days", "Escolha o dia", "Cada quadro mostra o preço daquele dia para o seu grupo."],
+  ["#cal-b", "Escolha a data", "Abre o calendário com o preço de cada dia: verde é barato, vermelho é caro."],
   ["#preco", "Este é o melhor voo do dia", "Direto vem primeiro. Deslize o cartão para o lado para ver o outro dia."],
   ["#best .pax-s", "Quantas pessoas vão?", "Toque no + ou no − e o preço muda na hora."],
   ["#comprar", "Gostou? É só comprar", "Abre o site da empresa. O pagamento é lá, nunca aqui."],
@@ -670,10 +827,10 @@ const PASSOS = [
 let passo = -1;
 function passeio() {
   if (!data) return;
-  passo = 0; $("#tour").hidden = false; document.body.style.overflow = "hidden"; mostrarPasso();
+  passo = 0; $("#tour").hidden = false; $("#app").inert = true; document.documentElement.classList.add("preso"); camada(sairPasseio); mostrarPasso();
 }
 function mostrarPasso() {
-  while (passo < PASSOS.length && !$(PASSOS[passo][0])) passo++;
+  while (passo < PASSOS.length && !$(PASSOS[passo][0])?.getClientRects().length) passo++;
   if (passo >= PASSOS.length) return fimPasseio(true);
   const [sel, h, p] = PASSOS[passo], el = $(sel);
   $("#t-h").textContent = h; $("#t-p").textContent = p;
@@ -683,16 +840,21 @@ function mostrarPasso() {
   focar(); $("#t-next").focus({ preventScroll: true });
 }
 function focar() {
-  if (passo < 0) return;
+  if (passo < 0 || !$(PASSOS[passo][0])) return;
   const r = $(PASSOS[passo][0]).getBoundingClientRect(), f = $("#t-foco").style, b = $("#t-box"), m = 8;
   f.left = r.left - m + "px"; f.top = r.top - m + "px"; f.width = r.width + 2 * m + "px"; f.height = r.height + 2 * m + "px";
   const h = b.offsetHeight, baixo = r.bottom + m + 12;
   b.style.top = Math.max(12, Math.min(innerHeight - h - 12, baixo + h + 12 < innerHeight ? baixo : r.top - m - 12 - h)) + "px";
 }
-function fimPasseio(ok) { passo = -1; $("#tour").hidden = true; document.body.style.overflow = ""; if (ok) { scrollTo({ top: 0 }); avisos(true); } }
+const sairPasseio = () => fimPasseio(false);
+function fimPasseio(ok) {
+  passo = -1; $("#tour").hidden = true; $("#app").inert = false; document.documentElement.classList.remove("preso"); descer(sairPasseio);
+  if (ok) { scrollTo({ top: 0 }); avisos(true); }
+}
 $("#t-next").addEventListener("click", () => { passo++; mostrarPasso(); });
 $("#t-out").addEventListener("click", () => fimPasseio(false));
-addEventListener("resize", focar);
+let largura = innerWidth;
+addEventListener("resize", () => { focar(); if (innerWidth !== largura) { largura = innerWidth; if (data) renderChart(); } });
 addEventListener("keydown", (e) => { if (passo >= 0 && e.key === "Escape") fimPasseio(false); });
 
 /* ---------- Vídeo de boas-vindas ----------
@@ -702,15 +864,14 @@ const PARTES = [[0, "Boas-vindas"], [8.48, "Entrar"], [11.96, "Seu cadastro"], [
 const V = $("#v"), DV = $("#video");
 let vPronto = false, bloq = false, falhou = false; // bloq: o navegador não deixou tocar com som
 function abrirVideo() {
-  if (!DV.showModal) return;
   if (!vPronto) {
     vPronto = true; V.src = VSRC;
     $("#v-bars").innerHTML = PARTES.map(() => "<i></i>").join("");
   }
   semGlobo(); // o globo 3D espera o vídeo fechar, para o vídeo não engasgar
-  $("#v-fim").hidden = true; V.currentTime = 0; if (!DV.open) { DV.showModal(); DV.focus(); }
+  $("#v-fim").hidden = true; try { V.currentTime = 0; } catch {} if (!aberto(DV)) { abrirDlg(DV); DV.focus(); }
   V.muted = bloq = false;
-  V.play().then(somOk).catch(() => { if (!DV.open) return; V.muted = bloq = true; V.play().catch(() => pausado(true)); somOk(); });
+  V.play().then(somOk).catch(() => { if (!aberto(DV)) return; V.muted = bloq = true; V.play().catch(() => pausado(true)); somOk(); });
 }
 const somOk = () => {
   $("#v-som").hidden = !bloq; $("#v-mute").innerHTML = icon(V.muted ? "mudo" : "som");
@@ -722,13 +883,13 @@ function pintar() {
   const d = V.duration || 1, i = parte();
   $$("#v-bars i").forEach((b, k) => { const a = PARTES[k][0], z = PARTES[k + 1]?.[0] ?? d; b.style.setProperty("--p", Math.min(1, Math.max(0, (V.currentTime - a) / (z - a)))); });
   $("#v-cap").textContent = PARTES[i]?.[1] || "";
-  if (DV.open && !V.paused) requestAnimationFrame(pintar);
+  if (aberto(DV) && !V.paused) requestAnimationFrame(pintar);
 }
 const irPara = (i) => { $("#v-fim").hidden = true; V.currentTime = PARTES[Math.max(0, Math.min(PARTES.length - 1, i))][0]; V.play().catch(() => {}); pintar(); };
 V.addEventListener("play", () => { pausado(false); pintar(); });
 V.addEventListener("pause", () => { if (!V.ended) pausado(true); });
-V.addEventListener("ended", () => { localStorage.setItem(VISTO, "todo"); $("#v-som").hidden = true; $("#v-fim").hidden = false; $("#v-ic").hidden = true; $("#v-go").focus(); });
-V.addEventListener("error", () => { if (vPronto && DV.open) { falhou = true; DV.close(); } });
+V.addEventListener("ended", () => { LS.setItem(VISTO, "todo"); $("#v-som").hidden = true; $("#v-fim").hidden = false; $("#v-ic").hidden = true; $("#v-go").focus(); });
+V.addEventListener("error", () => { if (vPronto && aberto(DV)) { falhou = true; fecharDlg(DV); } });
 const comSom = () => { V.muted = bloq = false; V.currentTime = 0; V.play().catch(() => {}); somOk(); };
 $("#v-som").addEventListener("click", comSom);
 $("#v-mute").addEventListener("click", () => { V.muted = !V.muted; bloq = false; somOk(); });
@@ -736,12 +897,12 @@ $("#v-pp").addEventListener("click", () => bloq ? comSom() : (V.paused ? V.play(
 $("#v-prev").addEventListener("click", () => irPara(V.currentTime - PARTES[parte()][0] > 2 ? parte() : parte() - 1));
 $("#v-next").addEventListener("click", () => (parte() < PARTES.length - 1 ? irPara(parte() + 1) : (V.currentTime = V.duration)));
 $("#v-again").addEventListener("click", () => irPara(0));
-$("#v-x").addEventListener("click", () => DV.close());
-$("#v-go").addEventListener("click", () => DV.close());
-DV.addEventListener("close", () => { V.pause(); if (!falhou && !localStorage.getItem(VISTO)) localStorage.setItem(VISTO, "pulou"); globo(); });
+$("#v-x").addEventListener("click", () => fecharDlg(DV));
+$("#v-go").addEventListener("click", () => fecharDlg(DV));
+DV.addEventListener("close", () => { V.pause(); if (!falhou && !LS.getItem(VISTO)) LS.setItem(VISTO, "pulou"); globo(); });
 let escondeu = false; // saiu da tela com o vídeo tocando: retoma na volta
 document.addEventListener("visibilitychange", () => {
-  if (!DV.open) return;
+  if (!aberto(DV)) return;
   if (document.hidden) { escondeu = !V.paused; V.pause(); }
   else if (escondeu) { escondeu = false; V.play().catch(() => {}); }
 });
@@ -754,9 +915,13 @@ function showReg(edit) {
   const p = perfil();
   $("#r-name").value = p?.nome || ""; regPax = p?.pax || 1; paxOut();
   $("#reg-h").textContent = edit ? "Meu cadastro" : "Seu cadastro";
-  $("#login").hidden = true; $("#reg").hidden = false; $("#gate").hidden = false; $("#r-err").hidden = true; globo();
-  setTimeout(() => $("#r-name").focus(), 50);
+  $("#r-ok").textContent = edit ? "Salvar" : "Salvar e ver passagens"; $("#r-back").hidden = !edit;
+  $("#login").hidden = true; $("#reg").hidden = false; $("#gate").hidden = false; $("#gate").scrollTop = 0; $("#r-err").hidden = true; globo();
+  if (edit) { $("#app").inert = true; document.documentElement.classList.add("preso"); camada(fecharReg); }
+  if (matchMedia("(pointer: fine)").matches) setTimeout(() => $("#r-name").focus(), 50);   // no celular o teclado cobriria a tela
 }
+/* fecha "Meu cadastro" sem salvar */
+function fecharReg() { $("#gate").hidden = true; $("#app").inert = false; document.documentElement.classList.remove("preso"); semGlobo(); descer(fecharReg); }
 function paxOut() {
   $("#r-pax").textContent = regPax;
   $("#r-pax-s").textContent = regPax === 1 ? "Só você." : `Você e mais ${regPax - 1}. Os preços mostram o total do grupo e o valor por pessoa.`;
@@ -765,17 +930,16 @@ function paxOut() {
 /* Globo 3D atrás do login (Three.js). Sem WebGL, fica só o fundo. */
 let cena = null;
 async function globo() {
-  if (cena || DV.open || $("#gate").hidden) return;
-  try { const m = await import("./cena3d.js?v=13"); if (!$("#gate").hidden && !DV.open && !cena) cena = m.iniciar($("#globe")); } catch {}
+  if (cena || aberto(DV) || $("#gate").hidden) return;
+  try { const m = await import("./cena3d.js?v=13"); if (!$("#gate").hidden && !aberto(DV) && !cena) cena = m.iniciar($("#globe")); } catch {}
   $("#gate").classList.toggle("has3d", !!cena);
 }
 function semGlobo() { cena?.parar(); cena = null; $("#gate").classList.remove("has3d"); }
 function enter() {
-  semGlobo();
-  $("#gate").hidden = true; $("#app").hidden = false;
+  fecharReg(); $("#app").hidden = false;
   if (raw) { load(raw); render(); }
-  if (!localStorage.getItem(GUIA)) {
-    if (localStorage.getItem(VISTO) === "todo") { localStorage.setItem(GUIA, "1"); avisos(true); } else guia(true);
+  if (!LS.getItem(GUIA)) {
+    if (LS.getItem(VISTO) === "todo") { LS.setItem(GUIA, "1"); avisos(true); } else guia(true);
   }
   manterAviso();
   if (!started) { started = true; startApp(); }
@@ -784,7 +948,7 @@ $("#login").addEventListener("submit", async (e) => {
   e.preventDefault();
   const u = $("#l-user").value.trim().toLowerCase(), p = $("#l-pass").value;
   if ((await sha(`passagens-app|${u}|${p}`)) !== HASH) { $("#l-err").hidden = false; $("#l-pass").select(); return; }
-  localStorage.setItem(AUTH, HASH); $("#l-err").hidden = true; $("#l-pass").value = "";
+  LS.setItem(AUTH, HASH); $("#l-err").hidden = true; $("#l-pass").value = "";
   perfil() ? enter() : showReg(false);
 });
 $("#reg").addEventListener("click", (e) => { const b = e.target.closest("[data-step]"); if (!b) return; regPax = Math.min(9, Math.max(1, regPax + +b.dataset.step)); paxOut(); });
@@ -792,14 +956,15 @@ $("#reg").addEventListener("submit", (e) => {
   e.preventDefault();
   const nome = $("#r-name").value.trim().replace(/\s+/g, " ");
   if (!nome) { $("#r-err").hidden = false; $("#r-name").focus(); return; }
-  localStorage.setItem(PERFIL, JSON.stringify({ nome, pax: regPax }));
+  LS.setItem(PERFIL, JSON.stringify({ nome, pax: regPax }));
   enter();
 });
-$("#r-out").addEventListener("click", () => { localStorage.removeItem(AUTH); $("#reg").hidden = true; $("#login").hidden = false; $("#app").hidden = true; $("#gate").hidden = false; abrirVideo(); });
+$("#r-out").addEventListener("click", () => { LS.removeItem(AUTH); fecharReg(); $("#reg").hidden = true; $("#login").hidden = false; $("#app").hidden = true; $("#gate").hidden = false; abrirVideo(); });
+$("#r-back").addEventListener("click", fecharReg);
 $("#me").addEventListener("click", () => showReg(true));
-if (localStorage.getItem(AUTH) === HASH && perfil()) enter();
-else if (localStorage.getItem(AUTH) === HASH) showReg(false);
+if (LS.getItem(AUTH) === HASH && perfil()) enter();
+else if (LS.getItem(AUTH) === HASH) showReg(false);
 else { $("#gate").hidden = false; $("#login").hidden = false; }
 const noLogin = !$("#gate").hidden && !$("#login").hidden;
-if (noLogin || !localStorage.getItem(VISTO) || new URLSearchParams(location.search).has("video")) abrirVideo();
+if (noLogin || !LS.getItem(VISTO) || new URLSearchParams(location.search).has("video")) abrirVideo();
 globo();
