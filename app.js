@@ -471,7 +471,7 @@ $("#install").addEventListener("click", async () => { if (!deferred) return; def
 const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 /* Avisos do próprio app (notificação do sistema, chega mesmo com o app fechado) */
 const VAPID = "BBpxF-PlGlp5X3ogbhBR6FjnMBBZbep1jOmdHkch8LKJ_qLxUMrYCI5T9RXx_lm5soQq_fdpAvhI3N-B66-9Tfg";
-// a inscrição vai direto para o computador que faz as buscas (endereço vem junto com os preços)
+// a inscrição do aparelho vai para uma caixa de entrada lida pelo robô de buscas (o endereço vem junto com os preços)
 const AV_ENV = "passagens.aviso.env";
 const temPush = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 const b64 = (s) => { const p = "=".repeat((4 - (s.length % 4)) % 4), r = atob((s + p).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(r, (c) => c.charCodeAt(0)); };
@@ -508,7 +508,8 @@ async function ligar() {
     if ((await Notification.requestPermission()) !== "granted") return avisos(true);
     const reg = await swReg();
     const sub = (await reg.pushManager.getSubscription()) || (await ate(reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(VAPID) }), 30000));
-    await mandar(sub.toJSON()); localStorage.setItem(AV_ENV, Date.now());   // o computador responde com a notificação "Avisos ligados ✓"
+    await mandar(sub.toJSON()); localStorage.setItem(AV_ENV, Date.now());
+    reg.showNotification("Avisos ligados ✓", { body: "Em alguns minutos chega um aviso de confirmação. Depois, só quando a passagem ficar barata.", icon: "icon-192.png", tag: "ligou" });
   } catch (e) {
     $("#av-body").insertAdjacentHTML("beforeend", `<p class="av-warn">Não consegui ligar agora. Confira a internet e tente de novo.</p>`);
   }
