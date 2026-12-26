@@ -195,7 +195,7 @@ function renderAlerts() {
   } else if (lim) {
     const all = data.dias.flatMap((x) => x.voos.map((v) => v.total));
     const best = all.length ? Math.min(...all) : null;
-    top = `<div class="watch">${icon("bell")}<p>De ${faixaDias()}, avisamos se ficar abaixo de <b>${money(lim)}</b>.${best == null ? "" : ` Hoje o menor é ${money(best)}.`}</p></div>`;
+    top = `<div class="watch">${icon("bell")}<p>De ${faixaDias()}, avisamos se ficar abaixo de <b>${money(Math.round(lim / npax()))} por pessoa</b>${npax() > 1 ? ` (${money(lim)} para ${npax()})` : ""}.${best == null ? "" : ` Hoje o menor é ${money(best)}.`}</p></div>`;
   }
   const row = (e) => {
     const [ic, c] = EV[e.tipo] || EV.alerta;
@@ -715,7 +715,8 @@ async function mandar(obj) {
   if (!r.ok) throw new Error(r.status);
 }
 /* até quanto a pessoa quer pagar para receber o aviso (vai junto com a inscrição) */
-const LIM = "passagens.limite", LMAX = 900, LMIN = 500;
+const LIM = "passagens.limite", LMAX = 1000, LMIN = 500;
+if (!LS.getItem("passagens.lim1000")) { if (LS.getItem(LIM) === "900") LS.removeItem(LIM); LS.setItem("passagens.lim1000", 1); } // 900 era o máximo antigo
 const limite = () => { const v = +LS.getItem(LIM); return v >= LMIN && v <= LMAX ? v : LMAX; };
 const inscr = (sub) => ({ ...sub.toJSON(), max: limite() });
 function limHtml() {
