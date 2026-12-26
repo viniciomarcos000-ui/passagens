@@ -121,6 +121,7 @@ function scaleTrip(t) {
         periodo: h < 6 ? "madrugada" : h < 12 ? "manha" : h < 18 ? "tarde" : "noite", link, link_gol: /^gol/i.test(cia) ? golLink(iso, c, n) : null };
     }) };
   });
+  (c.ofertas || []).forEach((a) => { sc(a, ["total"]); a.link = gfLink(a.data, c, n, true); a.id = c.cal[a.data]?.voos.find((f) => f.cia === a.cia && f.dep === a.dep)?.id; });
   c.precos = {};
   ordem(c).forEach((d) => {
     const x = c.dias.find((y) => y.data === d), dir = x ? x.voos.filter((v) => v.stops === 0).map((v) => v.total) : [];
@@ -153,6 +154,29 @@ function setTrip(id) {
   render(); flash();
 }
 function load(pack) { raw = pack; useTrip(data?.id || LS.getItem(TRIP) || pack.viagens[pack.viagens.length - 1]?.id); }
+/* Dias dos avisos: cada pessoa escolhe os seus neste aparelho. Sem escolha, valem os dias acompanhados o tempo todo. */
+const DIAS = "passagens.dias";
+const escolhidos = () => { try { const l = JSON.parse(LS.getItem(DIAS)); return Array.isArray(l) && l.length ? l : null; } catch { return null; } };
+const diasPadrao = () => data.dias.map((x) => x.data).filter((d) => d >= hoje());
+const diasAviso = () => (escolhidos() || diasPadrao()).filter((d) => d >= hoje());
+function guardarDias(l) {
+  l = [...new Set(l)].filter((d) => d >= hoje()).sort();
+  if (l.join() === diasPadrao().join()) LS.removeItem(DIAS); else LS.setItem(DIAS, JSON.stringify(l));
+}
+/* "7 a 10 jan, 7 e 28 fev" (muitos dias soltos viram "12 dias") */
+function listaDias(l) {
+  const mes = {}; let q = 0;
+  l.forEach((d) => (mes[d.slice(0, 7)] = mes[d.slice(0, 7)] || []).push(+d.slice(8)));
+  const t = Object.entries(mes).map(([m, ds]) => {
+    const p = [];
+    for (let i = 0; i < ds.length;) { let j = i; while (ds[j + 1] === ds[j] + 1) j++; if (j - i > 1) { p.push(`${ds[i]} a ${ds[j]}`); i = j + 1; } else p.push(ds[i++]); }
+    q += p.length;
+    return `${p.length > 1 ? p.slice(0, -1).join(", ") + " e " : ""}${p[p.length - 1]} ${MES[+m.slice(5) - 1]}`;
+  }).join(", ");
+  return q > 6 ? `${l.length} dias` : t;
+}
+/* menor preço conhecido de um dia (total do grupo) */
+const menorDe = (d) => data.dias.find((x) => x.data === d)?.menor ?? data.cal[d]?.p ?? null;
 /* Prioridade: voo direto. Só mostra 1 parada em primeiro quando o dia não tem direto. */
 const topOf = (x) => x.voos.filter((v) => v.stops === 0).sort((a, b) => priceOf(a) - priceOf(b))[0] || x.voos[0];
 const dayOf = (d) => (data?.dias || []).find((x) => x.data === d) || data?.cal?.[d];
@@ -183,20 +207,22 @@ function faixaDias() {
   return !a ? "" : +a === +b ? `${a.getDate()} de ${m(a)}` : m(a) === m(b) ? `${a.getDate()} a ${b.getDate()} de ${m(a)}` : `${a.getDate()} de ${m(a)} a ${b.getDate()} de ${m(b)}`;
 }
 function renderAlerts() {
-  const ap = Array.isArray(data.alerta_preco) ? data.alerta_preco : [], ev = Array.isArray(data.eventos) ? data.eventos : [];
-  const lim = data.alerta_max;
+  const meus = diasAviso(), ev = (Array.isArray(data.eventos) ? data.eventos : []).filter((e) => !e.data || meus.includes(e.data));
+  const ap = [...(data.alerta_preco || []), ...(data.ofertas || [])].filter((a) => meus.includes(a.data) && a.total / npax() <= limite()).sort((a, b) => a.total - b.total);
   let top = "";
   if (ap.length) {
     const b = ap[0];
     top = `<div class="alarm" role="alert"><div class="alarm-h">${icon("bell")}${b.duvida ? "Preço baixo demais: confira" : "Passagem barata encontrada!"}</div>
       <div class="alarm-p">${money(b.total)} <span>total para ${pessoas()} · ${esc(b.como)}</span></div>
       <div class="alarm-s">${esc(dShort(b.data))} · ${esc(b.cia)} ${esc(b.dep)} → ${arrTxt(b.arr)} · ${b.stops === 0 ? "direto" : "1 parada"}${ap.length > 1 ? ` · +${ap.length - 1} ${ap.length > 2 ? "opções" : "opção"}` : ""}</div>
-      <div class="alarm-s">${b.duvida ? "Pode ser o preço de 1 pessoa só." : `Abaixo do aviso de ${money(lim)}.`}${/, na /.test(b.como) ? " Compre só na empresa indicada e confira o total." : ""}</div>
-      <div class="alarm-b">${safeUrl(b.link) ? `<a class="btn" href="${esc(b.link)}" target="_blank" rel="noopener">Ver e comprar${icon("ext")}</a>` : ""}<button type="button" class="btn secondary" data-open-day="${esc(b.data)}|${esc(b.id)}">Ver no app</button></div></div>`;
-  } else if (lim) {
-    const all = data.dias.flatMap((x) => x.voos.map((v) => v.total));
-    const best = all.length ? Math.min(...all) : null;
-    top = `<div class="watch">${icon("bell")}<p>De ${faixaDias()}, avisamos se ficar abaixo de <b>${money(Math.round(lim / npax()))} por pessoa</b>${npax() > 1 ? ` (${money(lim)} para ${npax()})` : ""}.${best == null ? "" : ` Hoje o menor é ${money(best)}.`}</p></div>`;
+      <div class="alarm-s">${b.duvida ? "Pode ser o preço de 1 pessoa só." : `Dentro do seu aviso de ${money(limite())} por pessoa.`}${/, na /.test(b.como) ? " Compre só na empresa indicada e confira o total." : ""}</div>
+      <div class="alarm-b">${safeUrl(b.link) ? `<a class="btn" href="${esc(b.link)}" target="_blank" rel="noopener">Ver e comprar${icon("ext")}</a>` : ""}<button type="button" class="btn secondary" data-open-day="${esc(b.data)}|${esc(b.id || "")}">Ver no app</button></div>
+      <button type="button" class="alarm-d" data-dias>Avisos para ${esc(listaDias(meus))}<b>Mudar dias</b></button></div>`;
+  } else {
+    const p = meus.map(menorDe).filter((x) => x != null), m = Math.min(...p);
+    const hj = p.length ? `<small>${meus.length > 1 ? "Hoje o menor é" : "Hoje está"} ${money(m)}${npax() > 1 ? ` para ${npax()}` : ""}${ligado() && m / npax() <= limite() ? ", conferindo quem vende" : ""}.</small>` : "";
+    top = `<div class="watch">${icon("bell")}` + (!ligado() ? `<p>Os avisos estão desligados neste aparelho.${hj}</p><button type="button" class="link" data-ligar>Ligar</button>`
+      : `<p>${meus.length ? `Avisos para <b>${listaDias(meus)}</b>, até <b>${money(limite())}</b> por pessoa.${hj}` : "Os dias dos seus avisos já passaram."}</p><button type="button" class="link" data-dias aria-label="Mudar os dias dos avisos">Mudar</button>`) + `</div>`;
   }
   const row = (e) => {
     const [ic, c] = EV[e.tipo] || EV.alerta;
@@ -205,8 +231,7 @@ function renderAlerts() {
   const open = $("#hist .evs")?.open;
   $("#hist").innerHTML = ev.length ? `<details class="card fold evs"${open ? " open" : ""}><summary>Últimos avisos${icon("chev")}</summary><ul>${ev.slice(0, 8).map(row).join("")}</ul></details>` : "";
   $("#alerts").innerHTML = top;
-  const hot = (raw.viagens || []).find((t) => t.alerta_preco?.length);
-  document.title = hot ? `🚨 ${money(hot.alerta_preco[0].total)} · Passagens` : "Passagens";
+  document.title = ap.length ? `🚨 ${money(ap[0].total)} · Passagens` : "Passagens";
 }
 
 /* ---------- Links de busca para qualquer data ---------- */
@@ -240,6 +265,7 @@ function renderDays() {
 }
 
 /* ---------- 2. Melhor passagem do dia escolhido ---------- */
+const avDia = (d) => { const on = diasAviso().includes(d); return `<button type="button" class="link${on ? " on" : ""}" id="av-dia" data-av-dia="${d}" aria-pressed="${on}">${icon(on ? "check" : "bell")}<span>${on ? "Aviso marcado" : "Avisar deste dia"}</span></button>`; };
 function renderBest() {
   const x = dayOf(ui.day);
   if (!x) { $("#best").innerHTML = `<div class="empty">Escolha uma data acima.</div>`; return; }
@@ -258,7 +284,7 @@ function renderBest() {
     $("#best").innerHTML = `${topo}${selo}<p class="price" id="preco">${money(x.p)}</p>${grupo(x.p)}
       <div class="facts solta"><p>${icon("check")}<span><b>Voo direto</b> · preço visto ${vistoEm(x.em)}</span></p><p>${icon("clock")}<span>Os horários desse dia aparecem no Google.</span></p></div>
       <a class="btn" id="comprar" href="${esc(x.link_gf)}" target="_blank" rel="noopener">Ver horários e comprar${icon("ext")}</a>
-      <div class="acoes"><button type="button" class="link" id="mandar">${icon("share")}<span>Compartilhar</span></button></div>${estimado}`;
+      <div class="acoes">${avDia(x.data)}<button type="button" class="link" id="mandar">${icon("share")}<span>Compartilhar</span></button></div>${estimado}`;
     contar($("#preco"), x.p);
     ui.zap = `✈️ ${data.rota.de_nome} → ${data.rota.para_nome}, ${dLong(x.data).toLowerCase()}\n${money(x.p)} para ${pessoas(n)}, voo direto\nVer: ${x.link_gf}`;
     return;
@@ -287,7 +313,7 @@ function renderBest() {
     </div>
     ${c1 ? `<button type="button" class="alt1" data-open-go="${esc(c1.id)}"><span>Com 1 parada sai por <b>${money(priceOf(c1))}</b> (${esc(c1.cia)} ${esc(c1.dep)}) ${mudou(v) ? "" : mudou(c1, true)}</span>${icon("chev")}</button>` : ""}
     ${buy ? `<a class="btn" id="comprar" href="${esc(buy)}" target="_blank" rel="noopener">Ver e comprar${icon("ext")}</a>` : ""}
-    <div class="acoes"><button type="button" class="link" id="mandar">${icon("share")}<span>Compartilhar</span></button>
+    <div class="acoes">${avDia(x.data)}<button type="button" class="link" id="mandar">${icon("share")}<span>Compartilhar</span></button>
       ${gol && gf ? `<a class="link" href="${esc(gf)}" target="_blank" rel="noopener">Comparar no Google</a>` : ""}</div>
     ${estimado}`;
   contar($("#preco"), p);
@@ -507,7 +533,12 @@ function renderTrips() {
 }
 
 /* ---------- Ciclo ---------- */
+/* dia que veio no toque da notificação (?dia=AAAA-MM-DD): abre nele assim que houver preços */
+let diaLink = /[?&]dia=(\d{4}-\d\d-\d\d)/.exec(location.search)?.[1] || null;
+if (diaLink) history.replaceState(history.state, "", location.pathname);
+function irDia(d) { if (data && dayOf(d) && !$("#app").hidden) { if (aberto(CAL)) fecharDlg(CAL); setDay(d); } else diaLink = d; }
 function render() {
+  if (diaLink && dayOf(diaLink)) { ui.day = diaLink; diaLink = null; }
   if (!ui.day || !dayOf(ui.day)) ui.day = [data.rota?.preferida, data.destaques?.melhor?.data, data.dias?.[0]?.data, ordem()[0]].find((d) => d && dayOf(d)) || null;
   renderTrips(); renderMeta(); renderAlerts(); renderDays(); renderBest(); renderFlights(); renderChart();
 }
@@ -554,7 +585,7 @@ function guardados() {
 }
 const SEEN = "passagens.visto";
 function notifyNew(first) {
-  const e = (data.eventos || [])[0];
+  const meus = diasAviso(), e = (data.eventos || []).find((x) => !x.data || meus.includes(x.data));
   if (!e || !["meta", "alerta", "queda", "duvida"].includes(e.tipo)) return;
   const key = `${data.id}|${e.em}|${e.titulo}`;
   if (LS.getItem(SEEN) === key) return;
@@ -566,6 +597,11 @@ function notifyNew(first) {
   $("#toast").hidden = false;
   try { navigator.vibrate?.([200, 100, 200]); } catch {}
   clearTimeout(notifyNew.t); notifyNew.t = setTimeout(() => ($("#toast").hidden = true), 20000);
+}
+/* recado curto no alto da tela */
+function recado(titulo, texto) {
+  $("#toast").innerHTML = `${icon("bell")}<div><b>${esc(titulo)}</b><p>${esc(texto)}</p></div>`; $("#toast").hidden = false;
+  clearTimeout(notifyNew.t); notifyNew.t = setTimeout(() => ($("#toast").hidden = true), 5000);
 }
 function flash() {
   const el = $("#best");
@@ -605,11 +641,16 @@ $$("dialog").forEach((d) => d.addEventListener("close", () => { if (!$$("dialog"
 
 /* ---------- Calendário de preços ---------- */
 const CAL = $("#cal");
-function abrirCal() {
+let marc = null;   // dias marcados enquanto a pessoa escolhe os dias dos avisos (null = calendário normal)
+function abrirCal(avisos = false) {
   const P = data?.precos || {}, ds = Object.keys(P).sort(); if (!ds.length) return;
+  marc = avisos ? new Set(diasAviso()) : null;
+  CAL.classList.toggle("esc", !!marc);
+  $("#cal-h").textContent = marc ? "Dias dos avisos" : "Escolha a data";
+  $("#cal-a").hidden = $("#cal-l").hidden = !!marc; $("#cal-f").hidden = !marc;
   const curto = (p) => new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 }).format(p);
   const v = ds.map((d) => P[d]), menor = Math.min(...v), maior = Math.max(...v);
-  $("#cal-s").textContent = `Voo direto, total para ${pessoas()}, em reais`;
+  $("#cal-s").textContent = marc ? `Toque nos dias que servem · total para ${pessoas()}` : `Voo direto, total para ${pessoas()}, em reais`;
   const atalho = (p, c, t) => {
     const l = ds.filter((d) => P[d] === p), m = MES[dObj(l[0]).getMonth()], mm = l.filter((d) => d.slice(0, 7) === l[0].slice(0, 7)).map((d) => dObj(d).getDate());
     const quais = mm.length > 5 ? `${mm.length} dias de ${m}` : `${mm.length > 1 ? mm.slice(0, -1).join(", ") + " e " : ""}${mm[mm.length - 1]} ${m}`;
@@ -624,8 +665,8 @@ function abrirCal() {
     const i0 = y === a.getFullYear() && m === a.getMonth() ? Math.max(1, a.getDate() - a.getDay()) : 1;   // semanas que já passaram não aparecem
     let c = "";
     for (let i = i0; i <= n; i++) {
-      const d = isoDe(new Date(y, m, i, 12)), p = P[d], cor = data.cor[d] || "", on = d === ui.day, pos = i === i0 ? ` style="grid-column:${new Date(y, m, i, 12).getDay() + 1}"` : "";
-      c += p ? `<button type="button" class="cd ${cor}${on ? " on" : ""}" data-cal="${d}"${pos}${on ? ` aria-current="date"` : ""} aria-label="${dLong(d)}, ${money(p)}${cor === "g" ? ", entre os mais baratos do mês" : cor === "r" ? ", entre os mais caros do mês" : ""}"><b>${i}</b><small>${curto(p)}</small></button>`
+      const d = isoDe(new Date(y, m, i, 12)), p = P[d], cor = data.cor[d] || "", on = marc ? marc.has(d) : d === ui.day, pos = i === i0 ? ` style="grid-column:${new Date(y, m, i, 12).getDay() + 1}"` : "";
+      c += p || (on && marc) ? `<button type="button" class="cd ${cor}${on ? " on" : ""}" data-cal="${d}"${pos}${marc ? ` aria-pressed="${on}"` : on ? ` aria-current="date"` : ""} aria-label="${dLong(d)}, ${p ? money(p) : "sem voo direto"}${cor === "g" ? ", entre os mais baratos do mês" : cor === "r" ? ", entre os mais caros do mês" : ""}"><b>${i}</b><small>${p ? curto(p) : "—"}</small></button>`
              : `<span class="cd off"${pos}><b>${i}</b></span>`;
     }
     return `<section aria-label="${nome} de ${y}"><h3>${nome} ${y}<small>desde ${money(Math.min(...pm))}</small></h3>
@@ -633,15 +674,42 @@ function abrirCal() {
   }).join("");
   const n = npax(), bse = raw.viagens.find((t) => t.id === data.id)?.adultos || n;
   $("#cal-q").textContent = `Preços vistos ${vistoEm(data.calendario?.em || data.atualizado_em)}${n !== bse ? `, estimados para ${pessoas()}` : ""}. Podem mudar até a compra.`;
+  if (marc) { $("#cal-q2").textContent = `${diasPadrao().length ? `${listaDias(diasPadrao())}: preço visto a cada 5 a 10 minutos. Outros dias: ` : "Preço visto "}cerca de 1 vez por hora.`; contarDias(); }
   abrirDlg(CAL);
   const on = $("#cal-m .on"), M = $("#cal-m");
   if (on) { M.scrollTop = on.closest("section").offsetTop; if (on.offsetTop + on.offsetHeight > M.scrollTop + M.clientHeight) on.scrollIntoView({ block: "center" }); on.focus({ preventScroll: true }); }
 }
-$("#cal-b").addEventListener("click", abrirCal);
+function contarDias() {
+  const n = marc.size;
+  $("#cal-n").textContent = n ? (n === 1 ? "1 dia escolhido" : `${n} dias escolhidos`) : "Escolha pelo menos 1 dia";
+  $("#cal-ok").disabled = !n; $("#cal-0").disabled = !n;
+}
+function marcar(b) {
+  const d = b.dataset.cal, on = !marc.has(d);
+  marc[on ? "add" : "delete"](d); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); contarDias();
+}
+$("#cal-0").addEventListener("click", () => { marc.clear(); $$("#cal-m .on").forEach((b) => { b.classList.remove("on"); b.setAttribute("aria-pressed", false); }); contarDias(); });
+$("#cal-ok").addEventListener("click", () => { if (!marc?.size) return; guardarDias([...marc]); fecharDlg(CAL); diasMudaram(); });
+/* no cartão do dia: marca ou desmarca só aquele dia */
+function trocarDia(d) {
+  const l = diasAviso(), on = !l.includes(d);
+  if (!on && l.length === 1) { abrirCal(true); return; }   // é o único dia: a pessoa escolhe outro no calendário
+  guardarDias(on ? [...l, d] : l.filter((x) => x !== d)); diasMudaram();
+}
+async function diasMudaram() {
+  renderAlerts();
+  const b = $("#av-dia"); if (b) { const tinha = b === document.activeElement; b.outerHTML = avDia(b.dataset.avDia); if (tinha) $("#av-dia").focus({ preventScroll: true }); }
+  const r = await salvarAviso(), t = `Avisos para ${listaDias(diasAviso())}`;
+  if (r === null) { $("#guide").hidden = true; await avisos(true); scrollTo({ top: 0, behavior: smooth() }); return; }   // ainda sem avisos neste aparelho: mostra como ligar
+  if (!$("#notif").hidden) avisos(true);
+  recado(r ? "Salvo ✓" : "Sem conexão agora", r ? `${t}. Vale a partir da próxima busca.` : "O app tenta salvar de novo quando você abrir.");
+}
+$("#cal-b").addEventListener("click", () => abrirCal());
 $("#cal-x").addEventListener("click", () => fecharDlg(CAL));
 CAL.addEventListener("click", (e) => {
   if (e.target === CAL) { fecharDlg(CAL); return; }   // toque fora da folha
   const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.cal && marc) { marcar(b); return; }
   if (b.dataset.cal) { fecharDlg(CAL); setDay(b.dataset.cal); $("#cal-b").focus({ preventScroll: true }); return; }
   if (b.dataset.calIr) {   // leva até o mês e faz piscar todos os dias com esse preço
     const [d, p] = b.dataset.calIr.split("|"), alvo = $(`#cal-m [data-cal="${d}"]`);
@@ -665,6 +733,9 @@ document.addEventListener("click", (ev) => {
   if ("toastDay" in b.dataset) { $("#toast").hidden = true; if (b.dataset.toastDay) setDay(b.dataset.toastDay); scrollTo({ top: 0, behavior: smooth() }); return; }
   if (b.dataset.pax) { mudarPax(+b.dataset.pax); return; }
   if (b.id === "mandar") { mandarVoo(); return; }
+  if ("dias" in b.dataset) { abrirCal(true); return; }
+  if ("ligar" in b.dataset) { $("#guide").hidden = true; avisos(true); scrollTo({ top: 0, behavior: smooth() }); return; }
+  if (b.dataset.avDia) { trocarDia(b.dataset.avDia); return; }
   if (b.dataset.trip) { setTrip(b.dataset.trip); return; }
   if (b.dataset.day) { setDay(b.dataset.day); return; }
   if (b.dataset.openDay) {
@@ -719,11 +790,19 @@ async function mandar(obj) {
 const LIM = "passagens.limite", LMAX = 1000, LMIN = 500;
 if (!LS.getItem("passagens.lim1000")) { if (LS.getItem(LIM) === "900") LS.removeItem(LIM); LS.setItem("passagens.lim1000", 1); } // 900 era o máximo antigo
 const limite = () => { const v = +LS.getItem(LIM); return v >= LMIN && v <= LMAX ? v : LMAX; };
-const inscr = (sub) => ({ ...sub.toJSON(), max: limite() });
+const inscr = (sub) => ({ ...sub.toJSON(), max: limite(), dias: escolhidos() });
+const ligado = () => temPush && Notification.permission === "granted" && !!LS.getItem(AV_ENV);
+/* manda a escolha (dias e limite) para o robô: true = salvo, false = sem conexão (tenta de novo depois), null = avisos desligados */
+async function salvarAviso() {
+  const sub = await inscricao(); if (!sub) return null;
+  try { await mandar(inscr(sub)); LS.setItem(AV_ENV, Date.now()); return true; } catch { LS.setItem(AV_ENV, 1); return false; }
+}
 function limHtml() {
-  const m = Math.min(...(data?.dias || []).map((x) => x.menor ?? Infinity)) / npax();
-  return `<label class="lim"><span>Me avise quando ficar até <b id="lim-v">${money(limite())}</b> por pessoa</span>
-    <input id="lim" type="range" min="${LMIN}" max="${LMAX}" step="50" value="${limite()}"><small>${isFinite(m) ? `Hoje o mais barato está ${money(Math.round(m))} por pessoa.` : ""}</small></label>`;
+  if (!data) return "";
+  const l = diasAviso(), m = Math.min(...l.map((d) => menorDe(d) ?? Infinity)) / npax();
+  return `<button type="button" class="av-dias" data-dias><span class="cal-t"><small>Dias dos avisos</small><b>${l.length ? listaDias(l) : "Escolha os dias"}</b></span><span class="av-m">Mudar</span></button>
+    <label class="lim"><span>Me avise quando ficar até <b id="lim-v">${money(limite())}</b> por pessoa</span>
+    <input id="lim" type="range" min="${LMIN}" max="${LMAX}" step="50" value="${limite()}"><small>${isFinite(m) ? `Nesses dias, o menor hoje é ${money(Math.round(m))} por pessoa.` : ""}</small></label>`;
 }
 const ate = (p, ms) => Promise.race([p, new Promise((_, n) => setTimeout(() => n(new Error("demorou")), ms))]);
 async function avisos(show) {
@@ -731,11 +810,12 @@ async function avisos(show) {
   if (!show) return;
   const B = $("#av-body"), sub = await inscricao();
   $("#bell").classList.toggle("on", !!sub);
+  if (data) renderAlerts();
   if (sub) {
     B.innerHTML = `<p class="av-on">${icon("check")}Avisos ligados neste aparelho</p>${limHtml()}
       <div class="guide-b"><button id="av-test" class="btn" type="button">Testar aviso</button><button id="av-off" class="btn secondary" type="button">Desligar</button></div>`;
   } else if (ios && !standalone) {
-    B.innerHTML = `<ol class="av-steps"><li>Toque em <b>Compartilhar</b> (o quadrado com a seta). Se não aparecer, toque antes em <b>•••</b>.</li><li>Toque em <b>Adicionar à Tela de Início</b>.</li><li>Abra o app pelo ícone novo e toque no sino de novo.</li></ol><p class="fine left">No iPhone, a Apple só libera avisos para apps na Tela de Início (iOS 16.4 ou mais novo).</p>`;
+    B.innerHTML = `<ol class="av-steps"><li>Toque em <b>Compartilhar</b> (o quadrado com a seta). Se não aparecer, toque antes em <b>•••</b>.</li><li>Toque em <b>Adicionar à Tela de Início</b>.</li><li>Abra o app pelo ícone novo, toque no sino e escolha os dias.</li></ol><p class="fine left">No iPhone, a Apple só libera avisos para apps na Tela de Início (iOS 16.4 ou mais novo).</p>`;
   } else if (!temPush) {
     B.innerHTML = `<p class="av-warn">Este navegador não aceita avisos. Abra o app no Chrome, Edge ou Safari atualizado.</p>`;
   } else if (Notification.permission === "denied") {
@@ -772,10 +852,9 @@ $("#notif").addEventListener("input", (e) => { if (e.target.id === "lim") $("#li
 $("#notif").addEventListener("change", async (e) => {
   if (e.target.id !== "lim") return;
   LS.setItem(LIM, e.target.value);
-  const sub = await inscricao(); if (!sub) return;
-  const s = $("#notif .lim small");
-  try { await mandar(inscr(sub)); s.textContent = "Salvo ✓ Vale a partir da próxima busca."; }
-  catch { LS.removeItem(AV_ENV); s.textContent = "Sem conexão agora. O app tenta salvar de novo quando você abrir."; }
+  renderAlerts();
+  const r = await salvarAviso(), s = $("#notif .lim small"); if (r === null || !s) return;
+  s.textContent = r ? "Salvo ✓ Vale a partir da próxima busca." : "Sem conexão agora. O app tenta salvar de novo quando você abrir.";
 });
 $("#av-ok").addEventListener("click", () => avisos(false));
 $("#bell").addEventListener("click", () => { $("#guide").hidden = true; avisos($("#notif").hidden); if ($("#notif").hidden === false) scrollTo({ top: 0, behavior: smooth() }); });
@@ -788,6 +867,7 @@ async function manterAviso() {
   }
   $("#bell").classList.toggle("on", !!sub);
   if (sub && Date.now() - (+LS.getItem(AV_ENV) || 0) > 864e5) { try { await mandar(inscr(sub)); LS.setItem(AV_ENV, Date.now()); } catch {} }
+  if (data) renderAlerts();
 }
 
 /* App sempre na última versão: confere sozinho e troca quando a pessoa não está usando */
@@ -796,7 +876,7 @@ if ("serviceWorker" in navigator) {
   const trocar = () => { if (nova && !camadas.length && $("#gate").hidden) { nova = false; location.reload(); } };
   swReg().catch(() => {});
   navigator.serviceWorker.addEventListener("controllerchange", () => { if (!tinha) return; nova = true; if (document.hidden) trocar(); });
-  navigator.serviceWorker.addEventListener("message", (e) => { if (e.data === "aviso") { refresh(true); scrollTo({ top: 0 }); } });
+  navigator.serviceWorker.addEventListener("message", (e) => { if (e.data === "aviso") { refresh(true); scrollTo({ top: 0 }); } else if (e.data?.dia) irDia(e.data.dia); });
   document.addEventListener("visibilitychange", () => {
     trocar();
     if (!document.hidden && Date.now() - visto > 9e5) { visto = Date.now(); navigator.serviceWorker.getRegistration().then((r) => r?.update()).catch(() => {}); }
@@ -824,7 +904,7 @@ const PASSOS = [
   ["#preco", "Este é o melhor voo do dia", "Direto vem primeiro. Deslize o cartão para o lado para ver o outro dia."],
   ["#best .pax-s", "Quantas pessoas vão?", "Toque no + ou no − e o preço muda na hora."],
   ["#comprar", "Gostou? É só comprar", "Abre o site da empresa. O pagamento é lá, nunca aqui."],
-  ["#bell", "Ligue os avisos", "O app te chama quando o preço cair, mesmo fechado."],
+  ["#bell", "Ligue os avisos", "Escolha os dias e até quanto quer pagar. O app te chama, mesmo fechado."],
 ];
 let passo = -1;
 function passeio() {

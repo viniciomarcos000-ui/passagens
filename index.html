@@ -22,7 +22,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
-<link rel="stylesheet" href="style.css?v=24">
+<link rel="stylesheet" href="style.css?v=25">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -91,7 +91,7 @@
       <button id="v-x" class="vbtn" type="button">Pular</button>
     </div>
     <div class="vid-q">
-      <video id="v" playsinline preload="none" poster="video-capa.jpg?v=24"></video>
+      <video id="v" playsinline preload="none" poster="video-capa.jpg?v=25"></video>
       <button id="v-prev" class="vid-z l" type="button" aria-label="Voltar uma parte"></button>
       <button id="v-pp" class="vid-z c" type="button" aria-label="Pausar ou continuar"></button>
       <button id="v-next" class="vid-z r" type="button" aria-label="Próxima parte"></button>
@@ -115,7 +115,11 @@
     </div>
     <div id="cal-a" class="cal-a"></div>
     <div id="cal-m" class="cal-m" tabindex="-1"></div>
-    <div class="cal-l"><p><span><i class="g"></i>mais baratos do mês</span><span><i class="r"></i>mais caros do mês</span></p><small id="cal-q"></small></div>
+    <div id="cal-l" class="cal-l"><p><span><i class="g"></i>mais baratos do mês</span><span><i class="r"></i>mais caros do mês</span></p><small id="cal-q"></small></div>
+    <div id="cal-f" class="cal-f" hidden>
+      <p id="cal-n" aria-live="polite"></p><small id="cal-q2"></small>
+      <div class="guide-b"><button id="cal-0" class="btn secondary" type="button">Limpar</button><button id="cal-ok" class="btn" type="button">Salvar</button></div>
+    </div>
   </div>
 </dialog>
 
@@ -168,7 +172,7 @@
 
     <section id="notif" class="card guide" aria-labelledby="h-notif" hidden>
       <h2 id="h-notif">Avisos de preço</h2>
-      <p class="av-s">O app manda uma notificação quando o preço baixar, mesmo fechado.</p>
+      <p class="av-s">Escolha os dias e até quanto quer pagar. O app te avisa, mesmo fechado.</p>
       <div id="av-body" aria-live="polite"></div>
       <div class="guide-b"><button id="av-ok" class="btn secondary" type="button">Fechar</button></div>
     </section>
@@ -251,6 +255,6 @@
     </div>
   </main>
 </div>
-<script src="app.js?v=24"></script>
+<script src="app.js?v=25"></script>
 </body>
 </html>

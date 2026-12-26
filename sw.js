@@ -1,7 +1,7 @@
 /* Passagens: abre sem internet, atualiza sozinho e recebe os avisos com o app fechado.
    A cada versão nova, troque o número aqui e nos ?v= do index.html. */
-const V = "passagens-v24";
-const CASCA = ["./", "style.css?v=24", "app.js?v=24", "video-capa.jpg?v=24", "manifest.webmanifest", "icon-192.png", "icon-180.png", "badge-96.png"];
+const V = "passagens-v25";
+const CASCA = ["./", "style.css?v=25", "app.js?v=25", "video-capa.jpg?v=25", "manifest.webmanifest", "icon-192.png", "icon-180.png", "badge-96.png"];
 
 self.addEventListener("install", (e) => e.waitUntil((async () => {
   const c = await caches.open(V);
@@ -46,9 +46,10 @@ self.addEventListener("push", (e) => {
 });
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
+  const raiz = self.registration.scope, u = new URL(e.notification.data?.url || "./", raiz), url = u.href.startsWith(raiz) ? u.href : raiz, dia = new URL(url).searchParams.get("dia");
   e.waitUntil((async () => {
     const l = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-    for (const c of l) if ("focus" in c) { try { const w = await c.focus(); (w || c).postMessage("aviso"); return; } catch {} }
-    await self.clients.openWindow("./");
+    for (const c of l) if ("focus" in c) { try { const w = await c.focus(); (w || c).postMessage("aviso"); if (dia) (w || c).postMessage({ dia }); return; } catch {} }
+    await self.clients.openWindow(url);
   })());
 });
