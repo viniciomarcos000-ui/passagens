@@ -132,16 +132,17 @@ function scaleTrip(t) {
 }
 /* todos os dias que o app conhece, em ordem */
 const ordem = (t = data) => [...new Set([...(t?.dias || []).map((x) => x.data), ...Object.keys(t?.cal || {})])].sort();
-/* Verde = mais baratos do mês, vermelho = mais caros do mês (cerca de 1 em cada 4 dias; preços iguais ficam sempre com a mesma cor). */
+/* Verde = mais baratos do mês, vermelho = mais caros do mês (cerca de 1 em cada 4 dias; preços iguais ficam sempre com a mesma cor).
+   Verde nunca passa do preço do meio de todo o calendário, e vermelho nunca fica abaixo dele. */
 function cores(precos) {
-  const mes = {}, cor = {};
+  const mes = {}, cor = {}, tudo = Object.values(precos).sort((a, b) => a - b), meio = tudo[tudo.length >> 1];
   Object.entries(precos).forEach(([d, p]) => (mes[d.slice(0, 7)] = mes[d.slice(0, 7)] || []).push([d, p]));
   Object.values(mes).forEach((l) => {
     const n = l.length, u = [...new Set(l.map((x) => x[1]))].sort((a, b) => a - b), max = Math.max(3, Math.round(n / 4));
     if (n < 4 || u.length < 2) return;
     const grupo = (ord) => { const g = new Set(); let q = 0; for (const p of ord) { const m = l.filter((x) => x[1] === p).length; if (g.size ? q + m > max : m > n * 2 / 3) break; g.add(p); q += m; } return g; };
     const b = grupo(u), a = grupo([...u].reverse());
-    l.forEach(([d, p]) => { if (b.has(p)) cor[d] = "g"; else if (a.has(p)) cor[d] = "r"; });
+    l.forEach(([d, p]) => { if (b.has(p) && p <= meio) cor[d] = "g"; else if (a.has(p) && p >= meio) cor[d] = "r"; });
   });
   return cor;
 }
