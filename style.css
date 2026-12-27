@@ -575,8 +575,6 @@ button,a,summary,label,input{touch-action:manipulation}
 /* v25: dias dos avisos */
 .watch p{flex:1;min-width:0} .watch small{display:block;font-size:13px;line-height:18px}
 .watch .link{flex:none;min-height:44px;margin:-6px 0;padding:0 0 0 4px;font-weight:600;text-decoration:none;white-space:nowrap}
-.alarm-d{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:44px;margin:12px 0 -8px;padding:8px 0 0;border:0;border-top:.5px solid rgba(255,255,255,.35);background:none;color:#fff;font-size:15px;line-height:20px;text-align:left;cursor:pointer}
-.alarm-d b{flex:none;font-weight:600}
 .av-dias{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;margin-top:14px;padding:9px 14px;border:0;border-radius:12px;background:var(--fill);color:var(--label);text-align:left;cursor:pointer;transition:transform .15s}
 .av-dias:active{transform:scale(.98)} .av-dias .cal-t b{font-size:16px;line-height:21px}
 .av-m{flex:none;font-size:15px;font-weight:600;color:var(--blue)}
@@ -608,3 +606,15 @@ button,a,summary,label,input{touch-action:manipulation}
 /* celulares antigos sem <dialog> */
 dialog:not([open]){display:none}
 dialog.velho{display:block;position:fixed;z-index:30} dialog.vid.velho{top:0;left:0} dialog.cal.velho{box-shadow:0 0 0 200vmax rgba(0,0,0,.45);overflow:visible}
+/* v26: recado da primeira visita, busca parada e dias da viagem no calendário */
+.ola{position:relative;padding:13px 14px 8px;border-radius:var(--r);background:var(--card);box-shadow:var(--shadow)}
+.ola p{padding-right:34px;font-size:15px;line-height:20px}
+.ola div{display:flex;align-items:center;gap:14px;margin-top:8px;white-space:nowrap}
+.ola .btn{width:auto;height:44px;padding:0 16px;font-size:15px} .ola .btn .ic{width:17px;height:17px}
+.ola .link{font-weight:600;text-decoration:none}
+.ola-x{position:absolute;top:0;right:0;display:grid;place-items:center;width:44px;height:44px;border:0;background:none;color:var(--label2);cursor:pointer} .ola-x .ic{width:15px;height:15px}
+.status.parou .live{background:var(--orange);box-shadow:0 0 0 3px var(--orange-bg)}
+.cd.v{box-shadow:inset 0 0 0 1.5px var(--blue)} .cal-l i.v{color:var(--blue)}
+#notif:focus{outline:none}
+@media (max-width:350px){.ola div{gap:10px} .ola .btn{padding:0 12px}}
+#notif:not([hidden])~.alerts :is(.watch,.ola),#guide:not([hidden])~.alerts .ola{display:none}   /* o sino aberto já diz tudo */
