@@ -1,7 +1,7 @@
 /* Passagens: abre sem internet, atualiza sozinho e recebe os avisos com o app fechado.
    A cada versão nova, troque o número aqui e nos ?v= do index.html. */
-const V = "passagens-v29";
-const CASCA = ["./", "style.css?v=29", "app.js?v=29", "globo.js?v=29", "video-capa.jpg?v=29", "manifest.webmanifest", "icon-192.png", "icon-180.png", "alerta-192.png", "badge-96.png"];
+const V = "passagens-v30";
+const CASCA = ["./", "style.css?v=30", "app.js?v=30", "globo.js?v=30", "video-capa.jpg?v=30", "manifest.webmanifest", "icon-192.png", "icon-180.png", "alerta-192.png", "badge-96.png"];
 
 self.addEventListener("install", (e) => e.waitUntil((async () => {
   const c = await caches.open(V);
