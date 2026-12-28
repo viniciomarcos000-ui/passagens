@@ -13,7 +13,7 @@
 <meta name="twitter:card" content="summary">
 <meta name="robots" content="noindex, nofollow">
 <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
-<meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -22,7 +22,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
-<link rel="stylesheet" href="style.css?v=26">
+<link rel="stylesheet" href="style.css?v=27">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -46,15 +46,17 @@
   <symbol id="i-cal" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.8" y="5.5" width="16.4" height="14.7" rx="2.8"/><path d="M3.8 10h16.4M8.3 3.5v3.6M15.7 3.5v3.6"/></g></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
   <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-filtro" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></g></symbol>
+  <symbol id="i-pessoas" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M15.5 4.800a3.5 3.5 0 0 1 0 6.400M18 14.600c2.1.9 3.5 2.8 3.5 5.4"/></g></symbol>
+  <symbol id="i-certo" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.500L19 7.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
 
 <!-- Entrada -->
 <div id="gate" class="gate" hidden>
-  <canvas id="globe" class="globe" aria-hidden="true"></canvas>
+  <div class="gate-globo" aria-hidden="true"><canvas id="globe" class="globo"></canvas></div>
   <form id="login" class="gate-card" autocomplete="on" novalidate>
-    <img src="icon-192.png" alt="" class="gate-ic" width="64" height="64">
     <h1>Passagens</h1>
-    <p class="gate-s">Acompanha o preço das passagens João Pessoa → Rio e avisa quando fica barato.</p>
+    <p class="gate-s">O preço de João Pessoa para o Rio, o dia todo, e um aviso quando ficar barato.</p>
     <label class="fld"><span>Login</span><input id="l-user" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" required></label>
     <label class="fld"><span>Senha</span><input id="l-pass" name="password" type="password" autocomplete="current-password" enterkeyhint="go" required></label>
     <p id="l-err" class="gate-err" role="alert" hidden>Login ou senha incorretos.</p>
@@ -91,7 +93,7 @@
       <button id="v-x" class="vbtn" type="button">Pular</button>
     </div>
     <div class="vid-q">
-      <video id="v" playsinline preload="none" poster="video-capa.jpg?v=26"></video>
+      <video id="v" playsinline preload="none" poster="video-capa.jpg?v=27"></video>
       <button id="v-prev" class="vid-z l" type="button" aria-label="Voltar uma parte"></button>
       <button id="v-pp" class="vid-z c" type="button" aria-label="Pausar ou continuar"></button>
       <button id="v-next" class="vid-z r" type="button" aria-label="Próxima parte"></button>
@@ -111,7 +113,7 @@
   <div class="cal-in">
     <div class="cal-top">
       <div><h2 id="cal-h">Escolha a data</h2><p id="cal-s"></p></div>
-      <button id="cal-x" class="round" type="button" aria-label="Fechar o calendário"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+      <button id="cal-x" class="botao-icone" type="button" aria-label="Fechar o calendário"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
     <div id="cal-a" class="cal-a"></div>
     <div id="cal-m" class="cal-m" tabindex="-1"></div>
@@ -132,129 +134,132 @@
   </div>
 </div>
 
-<!-- App -->
-<div id="app" class="app" hidden>
-  <header class="top">
-    <div class="top-in">
-      <div class="top-txt">
-        <h1>Passagens</h1>
-        <p class="sub" id="sub"></p>
-      </div>
-      <div class="top-actions">
-        <button id="bell" class="round" type="button" aria-label="Receber avisos"><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg></button>
-        <button id="help" class="round" type="button" aria-label="Como funciona">?</button>
-        <button id="me" class="round me" type="button" aria-label="Meu cadastro"></button>
-      </div>
-    </div>
-    <p class="status"><i class="live" aria-hidden="true"></i><span id="updated">Carregando…</span></p>
-  </header>
-  <div class="notes">
-    <p id="error" class="hint warn" role="alert" hidden>Sem conexão agora. Mostrando a última atualização.</p>
-    <p id="stale" class="hint warn" hidden></p>
+<!-- Folhas: quem vai, para onde, filtros, voo, avisos e ajuda -->
+<dialog id="quem" class="folha" tabindex="-1" aria-labelledby="quem-h">
+  <div class="painel">
+    <div class="painel-topo"><h2 id="quem-h">Quem vai?</h2><button type="button" class="botao-icone" data-fechar aria-label="Fechar"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <div class="painel-corpo"><div id="quem-c"></div></div>
+    <div class="painel-pe"><button type="button" class="botao principal" data-fechar id="quem-ok">Pronto</button></div>
   </div>
-
-  <main class="wrap">
-    <section id="guide" class="card guide" aria-labelledby="h-guide" hidden>
-      <h2 id="h-guide">Como funciona</h2>
+</dialog>
+<dialog id="onde" class="folha" tabindex="-1" aria-labelledby="onde-h">
+  <div class="painel">
+    <div class="painel-topo"><h2 id="onde-h">Para onde?</h2><button type="button" class="botao-icone" data-fechar aria-label="Fechar"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <div class="painel-corpo"><div id="trips" class="cidades"></div><div class="bloco" style="margin-block-start:20px"><h3>Chegar em qual aeroporto do Rio?</h3><div class="chips" role="group" aria-label="Aeroporto de chegada"><button type="button" class="chip" data-aero="" aria-pressed="true">Tanto faz</button><button type="button" class="chip" data-aero="GIG" aria-pressed="false">Galeão</button><button type="button" class="chip" data-aero="SDU" aria-pressed="false">Santos Dumont</button></div></div></div>
+    <div class="painel-pe"><button type="button" class="botao principal" data-fechar>Pronto</button></div>
+  </div>
+</dialog>
+<dialog id="filtros" class="folha" tabindex="-1" aria-labelledby="filtros-h">
+  <div class="painel">
+    <div class="painel-topo"><h2 id="filtros-h">Filtros</h2><button type="button" class="botao-icone" data-fechar aria-label="Fechar"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <div class="painel-corpo">
+      <label class="chave"><span class="chave-texto"><strong>Só voo direto</strong><span class="apoio">Esconde os voos com parada</span></span><input id="f-direct" type="checkbox" role="switch"></label>
+      <div class="bloco" id="f-tar" style="margin-block-start:20px"><h3>O que vem incluso</h3><div class="segmento" role="group" aria-label="Tipo de tarifa"><button type="button" data-tar="" aria-pressed="true">Mais barata</button><button type="button" data-tar="classic" aria-pressed="false">Com mala</button><button type="button" data-tar="flex" aria-pressed="false">Flexível</button></div><p id="tar-info" class="apoio" style="margin-block-start:8px"></p></div>
+      <div class="bloco"><h3>Horário de saída</h3><div class="chips" role="group" aria-label="Horário de saída"><button type="button" class="chip" data-per="" aria-pressed="true">Qualquer</button><button type="button" class="chip" data-per="manha" aria-pressed="false">Manhã</button><button type="button" class="chip" data-per="tarde" aria-pressed="false">Tarde</button><button type="button" class="chip" data-per="noite" aria-pressed="false">Noite</button><button type="button" class="chip" data-per="madrugada" aria-pressed="false">Madrugada</button></div></div>
+      <div class="bloco"><h3>Aeroporto de chegada</h3><div class="chips" role="group" aria-label="Aeroporto de chegada"><button type="button" class="chip" data-aero="" aria-pressed="true">Tanto faz</button><button type="button" class="chip" data-aero="GIG" aria-pressed="false">Galeão</button><button type="button" class="chip" data-aero="SDU" aria-pressed="false">Santos Dumont</button></div></div>
+    </div>
+    <div class="painel-pe"><button type="button" class="botao" id="clear">Limpar</button><button type="button" class="botao principal" data-fechar id="f-ver">Ver voos</button></div>
+  </div>
+</dialog>
+<dialog id="voo" class="folha" tabindex="-1" aria-labelledby="voo-h">
+  <div class="painel">
+    <div class="painel-topo"><h2 id="voo-h">Como comprar</h2><button type="button" class="botao-icone" data-fechar aria-label="Fechar"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <div class="painel-corpo"><div id="voo-c" class="plano"></div></div>
+    <div class="painel-pe"><div id="voo-pe" style="display:contents"></div></div>
+  </div>
+</dialog>
+<dialog id="notif" class="folha" tabindex="-1" aria-labelledby="notif-h">
+  <div class="painel">
+    <div class="painel-topo"><h2 id="notif-h">Avisos de preço</h2><button type="button" class="botao-icone" data-fechar aria-label="Fechar"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <div class="painel-corpo"><p class="av-s">Escolha os dias e até quanto quer pagar. O app te avisa, mesmo fechado.</p>
+      <div id="av-body" aria-live="polite"></div><p id="av-msg" role="status"></p></div>
+  </div>
+</dialog>
+<dialog id="guide" class="folha" tabindex="-1" aria-labelledby="guide-h">
+  <div class="painel">
+    <div class="painel-topo"><h2 id="guide-h">Como funciona</h2><button type="button" class="botao-icone" data-fechar aria-label="Fechar"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <div class="painel-corpo">
       <div class="ajuda">
         <button id="ver-video" type="button"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg><span><b>Ver o vídeo</b><small>explicado com voz</small></span></button>
         <button id="ver-tour" type="button"><svg class="ic" aria-hidden="true"><use href="#i-dedo"/></svg><span><b>Passeio</b><small>botão por botão</small></span></button>
       </div>
       <ol class="steps">
-        <li><span class="st-ic"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg></span><p><b>A gente pesquisa por você.</b> Várias vezes por hora, o dia todo, só em Gol, LATAM, Azul e agências conhecidas.</p></li>
-        <li><span class="st-ic"><svg class="ic" aria-hidden="true"><use href="#i-cal"/></svg></span><p><b>Escolha a data.</b> No calendário, verde é dia barato e vermelho é dia caro. O app mostra o melhor voo do dia, com os diretos primeiro.</p></li>
-        <li><span class="st-ic"><svg class="ic" aria-hidden="true"><use href="#i-ext"/></svg></span><p><b>A compra é no site da empresa.</b> Este app não vende nada: toque em “Ver e comprar” e pague lá.</p></li>
-        <li><span class="st-ic"><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg></span><p><b>Preço baixou?</b> Toque no sino e ligue os avisos. O app te notifica, mesmo fechado.</p></li>
+        <li><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg><p><b>A gente pesquisa por você.</b> Várias vezes por hora, o dia todo, só em Gol, LATAM, Azul e agências conhecidas.</p></li>
+        <li><svg class="ic" aria-hidden="true"><use href="#i-cal"/></svg><p><b>Toque em um dia.</b> Preço em verde é dia barato. A lista mostra os voos desse dia, com os diretos primeiro.</p></li>
+        <li><svg class="ic" aria-hidden="true"><use href="#i-ext"/></svg><p><b>A compra é no site da empresa.</b> Este app não vende nada: toque no voo, depois em “Ver e comprar”, e pague lá.</p></li>
+        <li><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg><p><b>Preço baixou?</b> Toque no sino e ligue os avisos. O app te chama, mesmo fechado.</p></li>
       </ol>
       <div id="inst" class="inst" hidden></div>
-      <div class="guide-b"><button id="install" class="btn secondary" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-dl"/></svg>Instalar no celular</button><button id="guide-ok" class="btn" type="button">Entendi</button></div>
-    </section>
-
-    <section id="notif" class="card guide" aria-labelledby="h-notif" tabindex="-1" hidden>
-      <h2 id="h-notif">Avisos de preço</h2>
-      <p class="av-s">Escolha os dias e até quanto quer pagar. O app te avisa, mesmo fechado.</p>
-      <div id="av-body" aria-live="polite"></div>
-      <div class="guide-b"><button id="av-ok" class="btn secondary" type="button">Fechar</button></div>
-    </section>
-
-    <nav id="trips" class="trips" aria-label="Escolher viagem"></nav>
-    <div id="alerts" class="alerts" aria-live="polite"></div>
-
-    <div class="grid">
-      <div class="col-a">
-        <section class="block" aria-labelledby="h-when">
-          <h2 id="h-when" class="block-h">Escolha a data</h2>
-          <button id="cal-b" class="cal-b" type="button" aria-haspopup="dialog" hidden>
-            <span class="cal-ic"><svg class="ic" aria-hidden="true"><use href="#i-cal"/></svg></span>
-            <span class="cal-t"><b id="cal-d"></b><small>Toque para ver os dias mais baratos</small></span>
-            <svg class="ic cal-c" aria-hidden="true"><use href="#i-chev"/></svg>
-          </button>
-          <p id="days-h" class="days-h"></p>
-          <div id="days" class="day-chips" role="group" aria-labelledby="days-h"></div>
-        </section>
-        <section class="block" aria-labelledby="h-best">
-          <h2 id="h-best" class="block-h">Melhor voo desse dia</h2>
-          <div id="best" class="card hero"></div>
-        </section>
+      <button id="install" class="botao largo-total" type="button" style="margin-block-start:16px" hidden><svg class="ic" aria-hidden="true"><use href="#i-dl"/></svg>Instalar no celular</button></div>
+    <div class="painel-pe"><button id="guide-ok" class="botao principal" type="button" data-fechar>Entendi</button></div>
+  </div>
+</dialog>
+<!-- App -->
+<div id="app" class="app" hidden>
+  <header class="topo">
+    <div class="topo-dentro">
+      <div class="nome-app"><h1>Passagens</h1><p class="status"><i class="live" aria-hidden="true"></i><span id="updated">Carregando…</span></p></div>
+      <div class="topo-acoes">
+        <button id="bell" class="topo-botao" type="button" aria-label="Avisos de preço"><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg></button>
+        <button id="help" class="topo-botao" type="button" aria-label="Como funciona"><span class="interroga" aria-hidden="true">?</span></button>
+        <button id="me" class="topo-botao" type="button" aria-label="Meu cadastro"></button>
       </div>
+    </div>
+  </header>
+  <div class="notes">
+    <p id="error" class="hint warn" role="alert" hidden></p>
+    <p id="stale" class="hint warn" hidden></p>
+  </div>
 
-      <div class="col-b">
-        <section id="sec-list" class="block" aria-labelledby="h-list">
-          <div class="list-head">
-            <h2 id="h-list" class="block-h">Todos os voos desse dia</h2>
-            <span id="count" class="count"></span>
+  <main class="pagina">
+    <section class="abertura" aria-labelledby="h-abre">
+      <div class="globo-lugar" aria-hidden="true"><canvas id="globo" class="globo"></canvas></div>
+      <div class="chamada"><h2 id="h-abre">Quanto custa levar todo mundo?</h2><p id="menor">Buscando os preços de agora…</p></div>
+    </section>
+
+    <div class="busca superficie" role="group" aria-label="Sua viagem">
+      <button type="button" class="campo" id="c-quem" aria-haspopup="dialog"><span class="campo-texto"><span class="campo-rotulo">Quem vai?</span><span class="campo-valor" id="v-quem">…</span></span><span id="v-caps"></span></button>
+      <button type="button" class="campo" id="c-onde" aria-haspopup="dialog"><span class="campo-texto"><span class="campo-rotulo">Para onde?</span><span class="campo-valor" id="v-onde">…</span></span></button>
+      <button type="button" class="campo" id="cal-b" aria-haspopup="dialog"><span class="campo-texto"><span class="campo-rotulo">Quando?</span><span class="campo-valor" id="cal-d">…</span></span></button>
+    </div>
+
+    <div id="alerts" aria-live="polite"></div>
+
+    <div class="faixa-dias">
+      <button type="button" class="botao-icone nav antes" data-anda="-1" aria-label="Dia anterior"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></button>
+      <div id="days" class="dias" role="group" aria-label="Preço de cada dia"></div>
+      <button type="button" class="botao-icone nav" data-anda="1" aria-label="Próximo dia"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></button>
+    </div>
+    <p class="dias-nota" id="days-h"></p>
+
+    <div class="lado-a-lado">
+      <div>
+        <section id="sug" aria-labelledby="h-sug" hidden><h2 class="secao-titulo" id="h-sug">Sugestões para o grupo</h2><div id="sug-c" class="sugestoes superficie"></div></section>
+        <section id="sec-list" aria-label="Voos desse dia">
+          <div class="ferramentas">
+            <h2 class="contagem" id="count" aria-live="polite"></h2>
+            <button type="button" class="chip" id="b-filtros" aria-haspopup="dialog" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-filtro"/></svg>Filtros<span id="f-n" class="conta-filtro" hidden></span></button>
+            <button type="button" class="chip" id="b-direto" aria-pressed="false">Só direto</button>
+            <span class="seletor"><select id="ordem" aria-label="Ordenar os voos"><option value="preco">Diretos primeiro</option><option value="valor">Menor preço</option><option value="saida">Sai mais cedo</option><option value="duracao">Mais rápido</option></select></span>
           </div>
-          <details class="card filters">
-            <summary><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg>Filtrar<small id="f-sum"></small></summary>
-            <label class="switch"><span>Só voo direto (sem parada)</span><input id="f-direct" type="checkbox" role="switch"><i aria-hidden="true"></i></label>
-            <div class="f-row" id="f-tar"><span>O que vem incluso</span>
-              <div class="seg" role="group" aria-label="Tipo de tarifa">
-                <button type="button" data-tar="" class="on">Mais barata</button>
-                <button type="button" data-tar="classic">Com mala</button>
-                <button type="button" data-tar="flex">Flexível</button>
-              </div>
-              <small id="tar-info" class="tar-info"></small>
-            </div>
-            <div class="f-row"><span>Horário de saída</span>
-              <div class="seg" role="group" aria-label="Horário de saída">
-                <button type="button" data-per="" class="on">Qualquer</button>
-                <button type="button" data-per="manha">Manhã</button>
-                <button type="button" data-per="tarde">Tarde</button>
-                <button type="button" data-per="noite">Noite</button>
-                <button type="button" data-per="madrugada">Madrug.</button>
-              </div>
-            </div>
-            <div class="f-row"><span>Ordenar por</span>
-              <div class="seg" role="group" aria-label="Ordenar">
-                <button type="button" data-sort="preco" class="on">Mais barato</button>
-                <button type="button" data-sort="saida">Mais cedo</button>
-                <button type="button" data-sort="duracao">Mais rápido</button>
-              </div>
-            </div>
-          </details>
-          <div id="flights" class="card list"></div>
-          <p class="foot" id="foot"></p>
+          <div id="flights" class="voos"><div class="superficie voo" aria-hidden="true"><i class="osso" style="width:46%"></i><i class="osso" style="width:90px"></i><i class="osso" style="width:70%"></i></div><div class="superficie voo" aria-hidden="true"><i class="osso" style="width:46%"></i><i class="osso" style="width:90px"></i><i class="osso" style="width:70%"></i></div><div class="superficie voo" aria-hidden="true"><i class="osso" style="width:46%"></i><i class="osso" style="width:90px"></i><i class="osso" style="width:70%"></i></div></div>
+          <p class="pe-lista" id="foot"></p>
         </section>
-
-        <section class="block more" aria-label="Mais detalhes">
-          <details class="card fold" id="fold-chart">
-            <summary>Como o preço mudou<svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></summary>
-            <div class="chart-tools">
-              <div class="seg" role="group" aria-label="Tipo de preço">
-                <button type="button" data-chart="menor" class="on">Sem mala grande</button>
-                <button type="button" data-chart="menor_malas">Com mala grande</button>
-              </div>
-            </div>
-            <p class="chart-tip" id="tip" aria-live="polite"></p>
-            <div class="chart" id="chart"></div>
-            <div class="legend" id="legend"></div>
-          </details>
-          <div id="hist"></div>
-        </section>
+        <div id="vigia"></div>
+        <details class="superficie fold" id="fold-chart" style="margin-block-start:24px">
+          <summary>Como o preço mudou<svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></summary>
+          <div class="segmento" role="group" aria-label="Tipo de preço"><button type="button" data-chart="menor" aria-pressed="true">Sem mala grande</button><button type="button" data-chart="menor_malas" aria-pressed="false">Com mala grande</button></div>
+          <p class="chart-tip" id="tip" aria-live="polite"></p>
+          <div class="chart" id="chart"></div>
+          <div class="legend" id="legend"></div>
+        </details>
+        <div id="hist"></div>
       </div>
+      <aside id="lado" class="superficie" aria-label="Voo escolhido"><div id="lado-c" class="plano"></div></aside>
     </div>
   </main>
 </div>
-<script src="app.js?v=26"></script>
+<script src="globo.js?v=27"></script>
+<script src="app.js?v=27"></script>
 </body>
 </html>
