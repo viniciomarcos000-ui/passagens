@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "Passagens João Pessoa e Rio",
+  "name": "Passagens",
   "short_name": "Passagens",
-  "description": "Preço das passagens João Pessoa e Rio, só ida ou ida e volta: os dias mais baratos no calendário e um aviso quando fica barato.",
+  "description": "Passagens de João Pessoa para qualquer lugar do mundo, só ida ou ida e volta, com os dias mais baratos no calendário.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

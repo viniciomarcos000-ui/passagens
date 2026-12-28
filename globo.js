@@ -241,9 +241,9 @@
        h.rota({ dupla: true });   // ida e volta */
   let denso = null;
   /* chão mais fino perto do trecho: cada ponto novo olha os pontos vizinhos do mapa e decide se é terra */
-  function adensar(m) {
-    if (denso) return denso;
-    const bits = atob(TERRA), ouro = Math.PI * (3 - Math.sqrt(5)), M = 42000, base = new Float64Array(N * 3), l = [], cap = Math.cos(62 * RAD);
+  function adensar(m, grau) {
+    const chave = m.map(x => x.toFixed(3)).join() + '|' + grau; if (denso && denso.chave === chave) return denso.l;
+    const bits = atob(TERRA), ouro = Math.PI * (3 - Math.sqrt(5)), M = 42000, base = new Float64Array(N * 3), l = [], cap = Math.cos(grau * RAD);
     const lugar = (i, n) => { const z = 1 - 2 * (i + 0.5) / n, c = Math.sqrt(1 - z * z), lon = i * ouro; return [c * Math.cos(lon - Math.PI), c * Math.sin(lon - Math.PI), z]; };
     for (let i = 0; i < N; i++) { const v = lugar(i, N); base[3 * i] = v[0]; base[3 * i + 1] = v[1]; base[3 * i + 2] = v[2]; }
     for (let i = 0; i < M; i++) {
@@ -255,18 +255,32 @@
       }
       if (sim > tudo * 0.5) l.push(v[0], v[1], v[2]);
     }
-    return (denso = new Float64Array(l));
+    denso = { chave, l: new Float64Array(l) }; return denso.l;
   }
   const AVIAO = 'M0-10C1.300-10 1.900-7.800 1.900-5.800V-2.600L10 2.700V4.900L1.900 2.500V6.700L4.500 8.700V10.200L0 9L-4.500 10.200V8.700L-1.900 6.700V2.500L-10 4.900V2.700L-1.900-2.600V-5.800C-1.900-7.800-1.300-10 0-10Z';
 
   function horizonte(canvas, op) {
     const ctx = canvas.getContext('2d'), folha = document.createElement('canvas'), calmo = matchMedia('(prefers-reduced-motion: reduce)'), aviao = new Path2D(AVIAO);
-    const va = vetor(op.lugares[op.de]), vb = vetor(op.lugares[op.para]), meio = entre(va, vb, 0.5), abre = angulo(va, vb);
-    const t0 = [vb[0] - va[0], vb[1] - va[1], vb[2] - va[2]], nt = Math.hypot(t0[0], t0[1], t0[2]), dir = t0.map(x => x / nt);
-    const lado = [meio[1] * dir[2] - meio[2] * dir[1], meio[2] * dir[0] - meio[0] * dir[2], meio[0] * dir[1] - meio[1] * dir[0]], chao = adensar(meio);
+    let va, vb, meio, abre, dir, lado, chao, alvo = op.para;
+
+
     const VOO = 4200, PAUSA = 650, VEZES = 4;
     let L = 0, A = 0, R = 0, D = 1, topo = 0, cy = 0, phi = 1, alt = 0.15, cor = {}, dupla = false, inverso = false;
     let gira = 0, longe = 1, p = null, pronto = false, chega = null, parte = null, solta = null, quadro = 0, antes = 0, vendo = true, arrasto = null;
+    /* o trecho na tela: muda quando a pessoa escolhe outro lugar */
+    function trecho(id) {
+      alvo = id; va = vetor(op.lugares[op.de]); vb = vetor(op.lugares[id]); meio = entre(va, vb, 0.5); abre = Math.acos(limite(va[0] * vb[0] + va[1] * vb[1] + va[2] * vb[2], -1, 1));
+      const t = vb.map((x, i) => x - va[i]), n = Math.hypot(t[0], t[1], t[2]) || 1; dir = t.map(x => x / n);
+      lado = [meio[1] * dir[2] - meio[2] * dir[1], meio[2] * dir[0] - meio[0] * dir[2], meio[0] * dir[1] - meio[1] * dir[0]]; chao = adensar(meio, abre > 0.6 ? 100 : 62); pronto = false;
+    }
+    trecho(op.para);
+    /* o tamanho da Terra: perto chega mais, longe se afasta até caberem as duas cidades */
+    function raio(l, a) {
+      const c = Math.cos(abre / 2), corda = 2 * Math.sin(abre / 2) || 0.001, perto = Math.min(l, 440) * 0.3; let r = limite(l * 1.5, 420, 660);
+      if (corda * r > l * 0.62) r = l * 0.62 / corda; else if (corda * r < perto) r = Math.min(1500, perto / corda);
+      for (let i = 0; i < 6; i++) r = Math.min(r, (a * 0.67 - 30) / (1 - c * Math.max(0.1, 1 - a * 0.3 / r)));
+      return r;
+    }
 
     function ler() {
       const e = getComputedStyle(canvas), v = (n, x) => e.getPropertyValue(n).trim() || x;
@@ -276,8 +290,8 @@
       const l = canvas.clientWidth, a = canvas.clientHeight; if (!l || a < 40) return false;
       D = Math.min(2, window.devicePixelRatio || 1);
       for (const c of [canvas, folha]) if (c.width !== Math.round(l * D) || c.height !== Math.round(a * D)) { c.width = Math.round(l * D); c.height = Math.round(a * D); pronto = false; }
-      L = l; A = a; R = limite(l * 1.5, 420, 660); topo = a * 0.33; cy = topo + R;
-      phi = Math.asin(1 - a * 0.3 / R); alt = a * 0.46 / (R * Math.sin(phi));
+      L = l; A = a; R = raio(l, a); topo = a * (0.33 - 0.08 * limite((abre - 0.35) / 0.4, 0, 1)); cy = topo + R;
+      phi = Math.asin(Math.max(0.1, 1 - a * 0.3 / R)); alt = Math.min(0.6, a * 0.46 / (R * Math.sin(phi)));
       return true;
     }
     /* câmera: x = direção do voo, y = para o horizonte, z = para quem olha */
@@ -324,7 +338,8 @@
       const a = p(va), b = p(vb), tam = L < 480 ? 13 : 14;
       [a, b].forEach(q => { ctx.beginPath(); ctx.arc(q.x, q.y, 5, 0, 7); ctx.fillStyle = cor.rota; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = cor.fundo; ctx.stroke(); });
       ctx.font = `600 ${tam}px ${cor.fonte}`; ctx.lineJoin = 'round'; ctx.lineWidth = 4; ctx.strokeStyle = cor.mar; ctx.fillStyle = cor.texto;
-      [[a, op.de], [b, op.para]].forEach(([q, id]) => { const n = op.nome(id), x = limite(q.x - ctx.measureText(n).width / 2, 6, L - ctx.measureText(n).width - 6), y = q.y + tam + 9; ctx.strokeText(n, x, y); ctx.fillText(n, x, y); });
+      const nomes = [[a, op.nome(op.de)], [b, op.nome(alvo)]].map(([q, n]) => ({ q, n, w: ctx.measureText(n).width })), junto = Math.abs(a.x - b.x) < (nomes[0].w + nomes[1].w) / 2 + 14, mx = (a.x + b.x) / 2;
+      nomes.forEach((o, i) => { const x = limite(junto ? (i ? mx + 7 : mx - 7 - o.w) : o.q.x - o.w / 2, 6, L - o.w - 6), y = o.q.y + tam + 9; ctx.strokeText(o.n, x, y); ctx.fillText(o.n, x, y); });
       /* o avião e a sombra dele no chão */
       const some = limite(Math.min(voo.k, 1 - voo.k) / 0.05, 0, 1); if (!some) return true;
       const q = noAr(t, h), z = noAr(limite(t + (vem ? -0.012 : 0.012), 0, 1), h), s = p(entre(va, vb, t)), g = (L < 480 ? 1.05 : 1.3) * (0.72 + 0.28 * some);
@@ -368,9 +383,9 @@
     let nasceu = false;
     return {
       rota(o) {
-        const mudou = dupla !== !!o.dupla || inverso !== !!o.inverso; dupla = !!o.dupla; inverso = !!o.inverso;
+        const outro = !!o.para && o.para !== alvo; if (outro) trecho(o.para); const mudou = dupla !== !!o.dupla || inverso !== !!o.inverso; dupla = !!o.dupla; inverso = !!o.inverso;
         if (calmo.matches) { parado(); return; }
-        if (!nasceu) { nasceu = true; chega = { t: null }; } else if (mudou && !chega) parte = performance.now(); else return;
+        if (!nasceu || outro) { nasceu = true; parte = null; chega = { t: null }; } else if (mudou && !chega) parte = performance.now(); else return;
         pedir();
       },
       redesenhar: parado

@@ -883,3 +883,18 @@ dialog { color: inherit; }
 @media (max-height: 480px) { .globo-lugar { height: 96px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 @media (max-height: 480px) { #cal-p { align-self: start; } }
+/* ---------- v32: para onde (o mundo todo), espera dos preços e volta do site da companhia ---------- */
+#onde .painel { height: 100vh; }
+.procura { position: relative; display: block; margin: 2px 16px 8px; } .procura .ic { position: absolute; inset: 13px auto auto 14px; width: 20px; height: 20px; color: var(--p-texto-2); pointer-events: none; }
+.procura .entrada { min-height: 46px; padding-inline-start: 42px; -webkit-appearance: none; appearance: none; }
+.cidades h3 { margin: 18px 8px 6px; font-size: .9375rem; font-weight: 600; } .cidades .chips { padding-inline: 8px; }
+.cidades .chip { min-height: 44px; }
+.espera .rotulo { display: flex; align-items: center; gap: 8px; } .espera .roda { flex: none; display: block; width: 18px; height: 18px; border-radius: 50%; }
+.par-pe a.link { text-decoration: none; }
+.linha-dado a.link { display: inline; padding-block: 12px; }
+.perna-ar small { white-space: normal; line-height: 1.3; }
+.campo:disabled { cursor: default; } .campo:disabled .campo-valor { color: var(--p-texto-2); font-weight: 500; }
+.abriu { position: fixed; z-index: 44; inset: auto 12px calc(env(safe-area-inset-bottom) + 12px); display: flex; align-items: center; gap: 8px; max-width: 520px; margin-inline: auto; padding: 8px 8px 8px 16px; border-radius: var(--p-raio); background: var(--p-superficie); box-shadow: var(--p-sombra-alta); font-size: .9375rem; line-height: 1.35; }
+.abriu[hidden] { display: none; } .abriu p { flex: 1; min-width: 0; } .abriu .botao { flex: none; padding-inline: 14px; font-size: .9375rem; }
+.folha .abriu { position: static; margin: 0 16px 8px; background: var(--p-campo); box-shadow: none; } .folha .abriu :is(.botao, .botao-icone) { background: var(--p-superficie); }
+@media (prefers-reduced-motion: reduce) { .espera .roda { animation-duration: 3s; } }

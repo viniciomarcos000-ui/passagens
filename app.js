@@ -34,7 +34,7 @@ const safeUrl = (u) => (typeof u === "string" && /^https:\/\//.test(u) ? u : nul
 const parseTs = (s) => { if (!s) return null; const t = new Date(String(s).replace(/T(\d{2}:\d{2})([+-])/, "T$1:00$2")); return isNaN(t) ? null : t; };
 const durTxt = (v) => (v.dur_min ? `${Math.floor(v.dur_min / 60)}h${v.dur_min % 60 ? String(v.dur_min % 60).padStart(2, "0") : ""}` : v.dur ? v.dur.replace("min", "") : "");
 const hm = (s) => { const m = /(\d\d):(\d\d)/.exec(s || ""); return m ? +m[1] * 60 + +m[2] : 0; };
-const arrTxt = (a) => esc(String(a || "").replace("+1", "")) + (String(a).includes("+1") ? `<sup title="Chega no dia seguinte">+1</sup>` : "");
+const arrTxt = (a) => { const m = /^(.*?)\+(\d)$/.exec(String(a || "")); return m ? `${esc(m[1])}<sup title="Chega ${m[2] === "1" ? "no dia seguinte" : m[2] + " dias depois"}">+${m[2]}</sup>` : esc(a || ""); };
 
 /* ---------- Dados ---------- */
 const REPO = "viniciomarcos000-ui/passagens";
@@ -60,7 +60,7 @@ async function fetchData() {
 const ui = { all: false, day: null, direct: false, sort: "preco", per: "", tar: "", aero: "", open: null, mala: false, chart: "menor", graf_dia: null, leg: "ida", volta: null, esc: {} };
 /* Ida e volta: ui.day é a ida, ui.volta é a volta e ui.leg diz qual das duas está na tela. ui.esc = voo escolhido em cada uma. */
 const TIPO = "passagens.tipo", PAR = "passagens.par", MALA = "passagens.mala";
-const temVolta = () => !!data?.v;
+const temVolta = (t = data) => !!t?.v;
 const iv = () => temVolta() && LS.getItem(TIPO) === "iv";
 const naVolta = () => ui.leg === "volta" && iv();
 const T = () => (naVolta() ? data.v : data);          // de qual viagem são os dias e voos da tela
@@ -72,7 +72,7 @@ if (MALAS[LS.getItem(MALA)]) ui.tar = LS.getItem(MALA);
 const tarDe = (x) => (ui.tar && x?.voos.some((v) => v.gol?.[ui.tar]) ? ui.tar : "");
 const valor = (v, tar) => (tar && v.gol?.[tar]) || v.total;
 const voosDe = (x) => { const k = tarDe(x); return k ? x.voos.filter((v) => v.gol?.[k]) : x?.voos || []; };
-let raw = null, data = null, started = false;
+let raw = null, data = null, casa = null, started = false;
 
 const TRIP = "passagens.viagem";
 /* ---------- Cadastro (fica só neste aparelho) ---------- */
@@ -83,10 +83,16 @@ const npax = () => perfil()?.pax || data?.adultos || 1;
 const pessoas = (n = npax()) => (n === 1 ? "1 pessoa" : `${n} pessoas`);
 const base = (t) => t?.adultos || 1;
 /* Escolhe a viagem mostrada; todo o resto do app lê "data". */
+/* "casa" é a viagem acompanhada o dia todo, dona dos avisos. "data" é a que está na tela: ela mesma ou outro lugar do mundo escolhido em "Para onde". */
+const LUG = "passagens.lugares";
+const meusLugares = () => { try { const l = JSON.parse(LS.getItem(LUG)); return Array.isArray(l) ? l.filter((m) => /^[A-Z]{3}$/.test(m?.c) && m.n) : []; } catch { return []; } };
+/* lugar recém-escolhido, que ainda não chegou no pacote de preços */
+const esqueleto = (m) => ({ id: "x-" + m.c, lugar: m.c, adultos: base(raw.viagens[raw.viagens.length - 1]), de: ["JPA"], para: m.a?.length ? m.a : [m.c], atualizado_em: null, intervalo_min: 360, rota: { de_nome: "João Pessoa", para_nome: m.n, pais: m.p, preferida: null }, dias: [], historico: [], ofertas: [], eventos: [] });
+const lista = () => { const l = [...(raw?.viagens || []), ...(raw?.lugares || [])]; return [...l, ...meusLugares().filter((m) => !l.some((t) => t.lugar === m.c)).map(esqueleto)]; };
 function useTrip(id) {
-  const l = raw?.viagens || [];
-  const t = l.find((x) => x.id === id) || l[0] || null;
-  data = t ? scaleTrip(t) : null;
+  const v = raw?.viagens || [], c = v[v.length - 1], t = lista().find((x) => x.id === id);
+  casa = c ? scaleTrip(c) : null;
+  data = !t || t.id === casa?.id ? casa : scaleTrip(t);
 }
 /* A busca é feita para o grupo da viagem (ex.: 4 adultos). Aqui o total vira o do grupo de quem usa o app:
    preço por pessoa × quantidade de pessoas do cadastro. */
@@ -138,21 +144,21 @@ function scaleTrip(t) {
   precosDe(c);
   /* a volta é outra viagem, no sentido contrário: mesmos campos, só com os dias do calendário */
   if (volta?.dias && volta.de?.length && volta.para?.length) {
-    const v = { id: c.id + "-volta", volta: true, adultos: c.adultos, de: volta.de, para: volta.para, rota: { de_nome: volta.de_nome, para_nome: volta.para_nome }, dias: [], calendario: { em: volta.em } };
+    const v = { id: c.id + "-volta", volta: true, lugar: c.lugar, adultos: c.adultos, de: volta.de, para: volta.para, rota: { de_nome: volta.de_nome, para_nome: volta.para_nome, pais: c.rota?.pais }, dias: [], calendario: { em: volta.em } };
     v.cal = lerCal(v, volta, n, k);
     if (Object.keys(v.cal).length) { precosDe(v); c.v = v; }
   }
   return c;
 }
 function lerCal(c, cal, n, k) {
-  const H = hoje(), agora = new Date().getHours() * 60 + new Date().getMinutes(), r = {};
+  const H = hoje(), agora = new Date().getHours() * 60 + new Date().getMinutes(), r = {}, fora = !!c.lugar;   // outro lugar do mundo: o preço vale com ou sem parada
   Object.entries(cal?.dias || {}).forEach(([iso, d]) => {
     if (iso < H || !(d?.p > 0)) return;
-    const link = gfLink(iso, c, n, true);
+    const link = gfLink(iso, c, n, !fora);
     r[iso] = { data: iso, fora: true, p: Math.round(d.p * k), em: d.em || cal.em, link_gf: link, voos: (d.voos || []).filter((f) => iso > H || hm(f[2]) > agora).map((f, i) => {
-      const [total, cia, dep, arr, dur, dest] = f, m = /(?:(\d+)h)?(?:(\d+)min)?/.exec(dur || "") || [], h = hm(dep) / 60;
-      return { id: `${c.volta ? "v" : "c"}${iso}-${i}`, total: Math.round(total * k), cia, dep, arr, dur, dur_min: (+m[1] || 0) * 60 + (+m[2] || 0) || null, stops: 0, dest: dest || null,
-        periodo: h < 6 ? "madrugada" : h < 12 ? "manha" : h < 18 ? "tarde" : "noite", link };
+      const [total, cias, dep, arr, dur] = f, cia = cias.replace(/tap air portugal/i, "TAP"), stops = fora ? +f[5] || 0 : 0, dest = (fora ? f[7] : f[5]) || null, cod = f[6] || null, m = /(?:(\d+)h)?(?:(\d+)min)?/.exec(dur || "") || [], h = hm(dep) / 60;
+      return { id: `${c.volta ? "v" : "c"}${iso}-${i}`, total: Math.round(total * k), cia, dep, arr, dur, dur_min: (+m[1] || 0) * 60 + (+m[2] || 0) || null, stops, dest, cod,
+        periodo: h < 6 ? "madrugada" : h < 12 ? "manha" : h < 18 ? "tarde" : "noite", link: (cod && vooLink({ cod, dest }, iso, c, n)) || link };
     }) };
   });
   return r;
@@ -183,12 +189,17 @@ function cores(precos) {
   });
   return cor;
 }
+const limpaTela = () => { ui.day = ui.volta = ui.open = null; ui.leg = "ida"; ui.esc = {}; ui.per = ui.aero = ""; ui.direct = ui.all = false; };
+/* troca de lugar: as datas que a pessoa escolheu continuam, quando existem no lugar novo */
 function setTrip(id) {
   if (!raw || id === data?.id) return;
-  useTrip(id); LS.setItem(TRIP, data.id);
-  ui.day = ui.volta = ui.open = null; ui.leg = "ida"; ui.esc = {}; ui.per = ui.aero = ""; ui.direct = false;
+  const dia = ui.meuDia && ui.day, volta = ui.meuDia && ui.volta;
+  useTrip(id); LS.setItem(TRIP, data.id); limpaTela();
+  if (dia && dayOf(dia, data)) { ui.day = dia; ui.volta = volta || null; }
   render(); globoRota();
 }
+/* os avisos são todos da viagem principal: quem toca em um alerta volta para ela */
+function irCasa() { if (!raw || data === casa) return; useTrip(casa.id); LS.setItem(TRIP, data.id); limpaTela(); }
 const chaveVoo = (v) => `${v.cia}|${v.dep}|${v.arr}`;
 function load(pack) {
   const v = data && ui.open ? dayOf(diaT())?.voos.find((f) => f.id === ui.open) : null;
@@ -199,11 +210,12 @@ function load(pack) {
 /* Dias dos avisos: cada pessoa escolhe os seus neste aparelho. Sem escolha, valem os dias acompanhados o tempo todo. */
 const DIAS = "passagens.dias", GUIA = "passagens.guia";   // GUIA: já viu o recado da primeira visita
 const escolhidos = () => { try { const l = JSON.parse(LS.getItem(DIAS)); return Array.isArray(l) && l.length ? l : null; } catch { return null; } };
-const diasPadrao = () => data.dias.map((x) => x.data).filter((d) => d >= hoje());
-const diasAviso = () => (escolhidos() || diasPadrao()).filter((d) => d >= hoje());
+const diasPadrao = (t = data) => (t?.dias || []).map((x) => x.data).filter((d) => d >= hoje());
+const diasDe = (t = data) => (t.lugar ? ordem(t) : diasPadrao(t));   // em outro lugar do mundo não há dias fixos: valem todos os do calendário
+const diasAviso = () => (escolhidos() || diasPadrao(casa)).filter((d) => d >= hoje());
 function guardarDias(l) {
   l = [...new Set(l)].filter((d) => d >= hoje()).sort();
-  if (l.join() === diasPadrao().join()) LS.removeItem(DIAS); else LS.setItem(DIAS, JSON.stringify(l));
+  if (l.join() === diasPadrao(casa).join()) LS.removeItem(DIAS); else LS.setItem(DIAS, JSON.stringify(l));
 }
 /* Aviso de ida e volta: dias da ida, dias da volta e até quanto a pessoa paga pelos dois voos. Fica neste aparelho e vai para o robô junto com a inscrição. */
 const IVK = "passagens.iv", SOK = "passagens.so", IMIN = 600, IMAX = 2500;
@@ -217,8 +229,8 @@ function cfgIv() {
 const guardarIv = (c) => LS.setItem(IVK, JSON.stringify(c));
 /* primeira vez: o par que está na tela, com um dia de folga para cada lado */
 function ivBase() {
-  const vai = ui.day || ordem(data)[0], vem = (ui.volta > vai && ui.volta) || melhorVolta(vai), perto = (d, t) => (d ? Object.keys(t.precos).filter((x) => Math.abs(dObj(x) - dObj(d)) < 1.5 * 864e5).sort() : []);
-  const ida = perto(vai, data); return { on: false, ida, volta: perto(vem, data.v).filter((d) => d > ida[0]), max: Math.min(IMAX, 2 * limite()) };
+  const aqui = data === casa, vai = (aqui && ui.day) || melhorDia(diasPadrao(casa), casa) || ordem(casa)[0], vem = (aqui && ui.volta > vai && ui.volta) || melhorVolta(vai, casa), perto = (d, t) => (d ? Object.keys(t.precos).filter((x) => Math.abs(dObj(x) - dObj(d)) < 1.5 * 864e5).sort() : []);
+  const ida = perto(vai, casa); return { on: false, ida, volta: perto(vem, casa.v).filter((d) => d > ida[0]), max: Math.min(IMAX, 2 * limite()) };
 }
 /* "7 a 10 jan, 7 e 28 fev" (muitos dias soltos viram "12 dias") */
 function listaDias(l) {
@@ -253,28 +265,28 @@ const vistoEm = (s) => evWhen(s).replace(/ (?=\d\d:)/, " às ");
 /* só mexe na tela quando o conteúdo mudou: não perde a rolagem nem o foco à toa */
 function pintarEm(el, html) { if (el._h === html) return false; el._h = html; el.innerHTML = html; return true; }
 /* busca parada (o computador que pesquisa desligou): os preços podem ter mudado, então nada de "passagem barata" nem de "hoje" */
-const velho = () => { const t = parseTs(data?.atualizado_em); return !!t && Date.now() - t > Math.max((data.intervalo_min || 30) * 12e4 + 9e5, 24e5); };
+const velho = (q = data) => { const t = parseTs(q?.atualizado_em); return !!t && Date.now() - t > Math.max((q.intervalo_min || 30) * 12e4 + 9e5, 24e5); };
 /* Três cores, sempre com o mesmo sentido:
    vermelho = chegou no preço da pessoa (alto do app e notificação); laranja = barato demais, conferir antes; verde = baixou, mas ainda acima do limite (só no app). */
 function alertas() {
-  if (velho() || !soOn()) return { ap: [], b: null, queda: null };
+  if (velho(casa) || !soOn()) return { ap: [], b: null, queda: null };
   const meus = diasAviso(), n = npax();
-  const ap = [...(data.alerta_preco || []), ...(data.ofertas || [])].filter((a) => meus.includes(a.data) && Math.round(a.total / n) <= limite()).sort((x, y) => !!x.duvida - !!y.duvida || x.total - y.total);
-  const queda = ap.length ? null : (data.eventos || []).filter((e) => e.tipo === "queda" && meus.includes(e.data) && Date.now() - parseTs(e.em) < 864e5)
-    .map((e) => ({ ...e, p: menorDe(e.data, data), visto: +(/R\$\s?([\d.]+)/.exec(e.titulo)?.[1] || "0").replace(/\./g, "") }))
+  const ap = [...(casa.alerta_preco || []), ...(casa.ofertas || [])].filter((a) => meus.includes(a.data) && Math.round(a.total / n) <= limite()).sort((x, y) => !!x.duvida - !!y.duvida || x.total - y.total);
+  const queda = ap.length ? null : (casa.eventos || []).filter((e) => e.tipo === "queda" && meus.includes(e.data) && Date.now() - parseTs(e.em) < 864e5)
+    .map((e) => ({ ...e, p: menorDe(e.data, casa), visto: +(/R\$\s?([\d.]+)/.exec(e.titulo)?.[1] || "0").replace(/\./g, "") }))
     .filter((e) => e.p && e.p <= e.visto * 1.01 && Math.round(e.p / n) > limite()).sort((x, y) => x.p - y.p)[0] || null;
   return { ap, b: ap[0] || null, queda };
 }
 /* o par mais barato entre estes dias (a volta é sempre depois da ida) */
-function menorPar(idas, voltas) {
-  const V = voltas.filter((d) => data.v?.precos[d]).sort(); let m = null;
-  idas.forEach((i) => { const p = data.precos[i]; if (p) for (const v of V) if (v > i && (!m || p + data.v.precos[v] < m.total)) m = { ida: i, volta: v, total: p + data.v.precos[v] }; });
+function menorPar(idas, voltas, t = data, min = 1) {
+  const V = voltas.filter((d) => t.v?.precos[d]).sort(); let m = null;
+  idas.forEach((i) => { const p = t.precos[i]; if (p) for (const v of V) if (v > i && (!m || p + t.v.precos[v] < m.total) && dObj(v) - dObj(i) > (min - .5) * 864e5) m = { ida: i, volta: v, total: p + t.v.precos[v] }; });
   return m;
 }
 /* alerta de ida e volta: a soma dos dois voos chegou no preço da pessoa */
 function alertaIv() {
-  const c = cfgIv(); if (!c?.on || !temVolta() || velho()) return null;
-  const m = menorPar(c.ida, c.volta); return m && Math.round(m.total / npax()) <= c.max ? { ...m, max: c.max } : null;
+  const c = cfgIv(); if (!c?.on || !temVolta(casa) || velho(casa)) return null;
+  const m = menorPar(c.ida, c.volta, casa); return m && Math.round(m.total / npax()) <= c.max ? { ...m, max: c.max } : null;
 }
 /* empate de preço: vale o dia preferido da viagem ou o primeiro. Só ele leva o selo "Mais barato". */
 function melhorDia(dias, v = T()) {
@@ -285,56 +297,66 @@ function melhorDia(dias, v = T()) {
 }
 /* a melhor passagem da viagem: o voo direto mais barato; se com 1 parada sair por menos, ela vai junto em uma linha */
 function melhorOpcao() {
-  const dias = diasPadrao().filter((d) => dayOf(d, data)), d = melhorDia(dias, data); if (!d) return null;
+  const dias = diasDe().filter((d) => dayOf(d, data)), d = melhorDia(dias, data); if (!d) return null;
   const x = dayOf(d, data), tar = tarDe(x), p = precoDia(d, data), v = vooDoPreco(x, p);
   const um = dias.flatMap((k) => { const y = dayOf(k, data), q = tarDe(y); return q === tar ? voosDe(y).filter((f) => f.stops > 0).map((f) => ({ d: k, v: f, p: valor(f, q) })) : []; }).sort((a, b) => a.p - b.p)[0];
   return { d, x, p, v, tar, um: um && um.p < p - 1 ? um : null };
 }
 const vooDoPreco = (x, p) => { const k = tarDe(x); return voosDe(x).filter((v) => Math.abs(valor(v, k) - p) < 2).sort((a, b) => a.stops - b.stops)[0] || null; };
 /* os preços são lidos para o grupo da viagem; com outro número de pessoas a conta é uma estimativa */
-const estimado = () => npax() !== (raw.viagens.find((t) => t.id === data.id)?.adultos || npax());
-const comprarEm = (loja, link) => (link ? `<a class="botao principal" href="${esc(link)}" target="_blank" rel="noopener">${loja ? `Comprar na ${loja[0]}` : "Ver e comprar"}</a>` : "");
+const estimado = () => npax() !== (data.adultos || npax());
+const paradas = (v) => (!v.stops ? "direto" : v.stops === 1 ? "1 parada" : `${v.stops} paradas`);
+/* onde comprar: no site da companhia. Fora do Brasil, ou com duas companhias, na página do Google que já abre no voo certo.
+   gf = o mesmo voo no Google, para quando o site da companhia não abrir. */
+const compra = (v, x, t, n = npax()) => {
+  if (!v) return { loja: null, gf: null, link: t.lugar ? gfLink(x.data, t, n) : null };
+  const loja = lojaDe(v.cia, t), gf = (v.cod && vooLink(v, x.data, t, n)) || safeUrl(v.link) || safeUrl(x.link_gf) || gfLink(x.data, t, n);
+  return { loja, gf, link: loja ? loja[1](x.data, t, n, v.dest) : gf };
+};
+const elo = ({ loja, gf }) => (loja && gf ? ` data-loja="${esc(loja[0])}" data-gf="${esc(gf)}"` : "");
+const rotuloCompra = ({ loja, gf }) => (loja ? `Comprar na ${loja[0]}` : gf ? "Ver e comprar" : "Ver no Google");
+const comprarEm = (o) => (o.link ? `<a class="botao principal" href="${esc(o.link)}" target="_blank" rel="noopener"${elo(o)}>${rotuloCompra(o)}</a>` : "");
 /* um cartão só, no alto: a cor diz o que é (vermelho, laranja, verde ou sem alerta) */
 function cartaoAlerta(b, mais) {
-  const n = npax(), red = !b.duvida, loja = lojaDe(b.cia), link = loja ? loja[1](b.data, data, n, dayOf(b.data, data)?.voos.find((v) => v.id === b.id)?.dest) : safeUrl(b.link);
+  const n = npax(), red = !b.duvida, x = dayOf(b.data, data), v = x?.voos.find((v) => v.id === b.id), l = lojaDe(b.cia), onde = v ? compra(v, x, data, n) : { loja: l, link: l ? l[1](b.data, data, n) : safeUrl(b.link), gf: safeUrl(b.link) };
   return `<section class="melhor ${red ? "vermelho" : "laranja"}" role="alert"><div>
       <h2 class="rotulo">${icon(red ? "bell" : "ext")}${red ? "Alerta vermelho" : "Confira antes de comprar"}</h2>
       <p class="melhor-preco"><strong class="total">${money(b.total)}</strong> <span>para ${pessoas()}${estimado() ? ", estimado" : ""}${n > 1 ? `, ${money(Math.round(b.total / n))} cada` : ""}</span></p>
       <p class="melhor-dia">${esc(dLong(b.data))}</p>
-      <p class="melhor-voo">${esc(b.cia)} ${esc(b.dep)}, ${b.stops === 0 ? "direto" : "1 parada"}${/mala 23/.test(b.como) ? ", com mala grande" : ""}</p>
+      <p class="melhor-voo">${esc(b.cia)} ${esc(b.dep)}, ${paradas(b)}${/mala 23/.test(b.como) ? ", com mala grande" : ""}</p>
       <p class="melhor-nota">${red ? `Chegou no seu preço: até ${money(limite())} por pessoa.` : "Barato demais. Pode ser o preço de 1 pessoa só."}${mais ? ` Tem mais ${mais} ${mais > 1 ? "opções" : "opção"}.` : ""}</p></div>
-      <div class="acoes-2">${comprarEm(loja, link)}<button type="button" class="botao" data-open-day="${esc(b.data)}|${esc(b.id || "")}">Detalhes</button></div></section>`;
+      <div class="acoes-2">${comprarEm(onde)}<button type="button" class="botao" data-open-day="${esc(b.data)}|${esc(b.id || "")}">Detalhes</button></div></section>`;
 }
 function cartaoMelhor(queda) {
   const m = melhorOpcao(), n = npax(), parou = velho();
   if (!m) return `<section class="melhor superficie"><div><h2 class="rotulo">${esc(data.rota.de_nome)} para ${esc(data.rota.para_nome)}</h2><p class="melhor-dia">Nenhum preço agora</p><p class="melhor-voo">O app procura de novo sozinho.</p></div></section>`;
-  const { d, x, p, v, um, tar } = m, loja = v && lojaDe(v.cia), link = !v ? null : loja ? loja[1](d, data, n, v.dest) : safeUrl(v.link) || safeUrl(x.link_gf);
+  const { d, x, p, v, um, tar } = m, onde = compra(v, x, data, n), link = onde.link;
   const verde = !tar && !!queda && queda.data === d && Math.abs(queda.p - p) < 2, juntas = !tar && !!queda && !!um && queda.data === um.d && Math.abs(queda.p - um.p) < 2;
   const nota = verde ? "" : tar ? "" : v && x.minimo_hist != null && v.total <= x.minimo_hist && x.maximo_hist > x.minimo_hist ? `<span class="bom">Menor preço já visto nesse dia</span>` : v && x.menor != null && Math.abs(v.total - x.menor) < 2 ? varTag(x.variacao) : "";
   const linha = (dia, id, t, valor, ic = "") => `<button type="button" class="link melhor-linha" data-open-day="${esc(dia)}|${esc(id)}">${ic ? icon(ic) : ""}<span>${t} <b>${money(valor)}</b> em ${esc(curta(dia))}</span>${icon("chev")}</button>`;
   return `<section class="melhor ${verde ? "verde" : "superficie"}"><div>
-      <h2 class="rotulo">${verde ? icon("down") + "Baixou! Melhor opção de hoje" : parou ? "Menor preço visto" : "Melhor opção de hoje"}</h2>
+      <h2 class="rotulo">${verde ? icon("down") + "Baixou! Melhor opção de hoje" : parou ? "Menor preço visto" : data.lugar ? `Mais barato para ${esc(data.rota.para_nome)}` : "Melhor opção de hoje"}</h2>
       <p class="melhor-preco"><strong class="total">${money(p)}</strong> <span>para ${pessoas()}${estimado() ? ", estimado" : ""}${n > 1 ? `, ${money(Math.round(p / n))} cada` : ""}</span></p>
       <p class="melhor-dia">${esc(dLong(d))}</p>
-      <p class="melhor-voo">${v ? `${esc(v.cia)} ${esc(v.dep)}, ${v.stops === 0 ? "direto" : "1 parada"}` : `Voo direto. Horários no site da companhia`}${tar ? (tar === "flex" ? ", com mala grande e remarcação" : ", com mala grande") : ui.tar ? ". Mala grande: some no site" : ""}</p>
+      <p class="melhor-voo">${v ? `${esc(v.cia)} ${esc(v.dep)}, ${paradas(v)}` : data.lugar ? "Menor preço do dia, com ou sem parada" : "Voo direto. Horários no site da companhia"}${tar ? (tar === "flex" ? ", com mala grande e remarcação" : ", com mala grande") : ui.tar ? ". Mala grande: some no site" : ""}</p>
       ${nota ? `<p class="melhor-nota">${nota}</p>` : ""}
       ${um ? linha(um.d, um.v.id, juntas ? "Baixou, com 1 parada:" : "Com 1 parada:", um.p, juntas ? "down" : "") : ""}${queda && !verde && !juntas ? linha(queda.data, "", "Baixou:", queda.p, "down") : ""}</div>
-      <div class="acoes-2${link ? "" : " so-um"}">${comprarEm(loja, link)}<button type="button" class="botao" data-open-day="${esc(d)}|${esc(v?.id || "")}">Detalhes</button></div>
-      ${ligado() ? "" : `<button type="button" class="link melhor-sino" data-sino>${icon("bell")}<span>Ligar o alerta vermelho</span></button>`}</section>`;
+      <div class="acoes-2${link ? "" : " so-um"}">${comprarEm(onde)}<button type="button" class="botao" data-open-day="${esc(d)}|${esc(v?.id || "")}">Detalhes</button></div>
+      ${data.lugar || ligado() ? "" : `<button type="button" class="link melhor-sino" data-sino>${icon("bell")}<span>Ligar o alerta vermelho</span></button>`}</section>`;
 }
 /* ---------- Ida e volta ---------- */
 const curta = (d) => dShort(d).split(", ").pop();
 /* a volta mais barata depois dessa ida, de preferência em até 30 dias */
-function melhorVolta(ida) {
-  const t = data.v; if (!t || !ida) return null;
-  const l = Object.keys(t.precos).filter((d) => d > ida).sort(), perto = l.filter((d) => dObj(d) - dObj(ida) < 31 * 864e5);
-  return (perto.length ? perto : l).sort((a, b) => t.precos[a] - t.precos[b] || (a < b ? -1 : 1))[0] || null;
+function melhorVolta(ida, q = data) {
+  const t = q.v; if (!t || !ida) return null;
+  const dias = (d) => (dObj(d) - dObj(ida)) / 864e5, l = Object.keys(t.precos).filter((d) => d > ida).sort(), perto = l.filter((d) => dias(d) < 31), bons = q.lugar ? perto.filter((d) => dias(d) > 4.5) : perto;   // viagem para outro lugar: de preferência 5 dias ou mais
+  return (bons.length ? bons : perto.length ? perto : l).sort((a, b) => t.precos[a] - t.precos[b] || (a < b ? -1 : 1))[0] || null;
 }
 function ajustarPar() {
   if (!iv()) return;
   if (!ui.volta || ui.volta <= ui.day || !dayOf(ui.volta, data.v)) { ui.volta = melhorVolta(ui.day); ui.esc.volta = null; }
   if (!ui.volta) ui.leg = "ida";
-  LS.setItem(PAR, JSON.stringify({ ida: ui.day, volta: ui.volta, vi: ui.esc.ida || null, vv: ui.esc.volta || null }));
+  LS.setItem(PAR, JSON.stringify({ t: data.id, ida: ui.day, volta: ui.volta, vi: ui.esc.ida || null, vv: ui.esc.volta || null }));
 }
 /* cada lado do par: o voo que a pessoa escolheu ou o direto mais barato do dia */
 function lado(leg) {
@@ -342,39 +364,50 @@ function lado(leg) {
   const tar = tarDe(x), esco = ui.esc[leg] && x.voos.find((v) => chaveVoo(v) === ui.esc[leg]), p0 = precoDia(d, t), v = esco || vooDoPreco(x, p0);
   return { leg, t, d, x, tar, v, p: esco ? valor(esco, tar) : p0, meu: !!esco };
 }
-const linkDe = (L, n = npax()) => { const loja = L.v && lojaDe(L.v.cia); return { loja, link: !L.v ? null : loja ? loja[1](L.d, L.t, n, L.v.dest) : safeUrl(L.v.link) || safeUrl(L.x.link_gf) }; };
+const linkDe = (L, n = npax()) => compra(L.v, L.x, L.t, n);
+const deCasa = () => (data === casa ? "" : `${esc(casa.rota.de_nome)} → ${esc(cidade(casa.rota.para_nome))}. `);
 /* linha vermelha para o alerta que não está no cartão */
 const linhaAlerta = (cor, h, s, attr) => `<button type="button" class="estado ${cor}" ${attr}>${icon("bell")}<span><b>${h}</b><small>${s}</small></span>${icon("chev")}</button>`;
-const linhaIv = (A) => linhaAlerta("vermelho", `Alerta vermelho, ida e volta: ${money(A.total)}`, `Ida ${esc(curta(A.ida))}, volta ${esc(curta(A.volta))}. ${money(Math.round(A.total / npax()))} por pessoa`, `data-par="${A.ida}|${A.volta}"`);
-const linhaSo = (b) => linhaAlerta(b.duvida ? "laranja" : "vermelho", `${b.duvida ? "Confira antes" : "Alerta vermelho"}, só ida: ${money(b.total)}`, `${esc(dLong(b.data))}. ${money(Math.round(b.total / npax()))} por pessoa`, `data-so="${esc(b.data)}|${esc(b.id || "")}"`);
+const linhaIv = (A) => linhaAlerta("vermelho", `Alerta vermelho, ida e volta: ${money(A.total)}`, `${deCasa()}Ida ${esc(curta(A.ida))}, volta ${esc(curta(A.volta))}. ${money(Math.round(A.total / npax()))} por pessoa`, `data-par="${A.ida}|${A.volta}"`);
+const linhaSo = (b) => linhaAlerta(b.duvida ? "laranja" : "vermelho", `${b.duvida ? "Confira antes" : "Alerta vermelho"}, só ida: ${money(b.total)}`, `${deCasa()}${esc(dLong(b.data))}. ${money(Math.round(b.total / npax()))} por pessoa`, `data-so="${esc(b.data)}|${esc(b.id || "")}"`);
 function cartaoIv(A) {
-  const n = npax(), I = lado("ida"), V = lado("volta");
+  const n = npax(), I = lado("ida"), V = lado("volta"), fora = !!data.lugar;
   if (!I?.p || !V?.p) return `<section class="melhor superficie"><div><h2 class="rotulo">Ida e volta</h2><p class="melhor-dia">Sem preço de volta depois desse dia</p><p class="melhor-voo">Escolha uma ida mais cedo.</p></div><div class="acoes-2 so-um"><button type="button" class="botao" data-perna="ida">Escolher a ida</button></div></section>`;
-  const total = I.p + V.p, cada = Math.round(total / n), red = !!A && A.ida === I.d && A.volta === V.d && cada <= A.max, m = ui.tar ? null : menorPar(Object.keys(data.precos), Object.keys(data.v.precos));
-  const cod = (L, fim) => { const rio = L.v?.dest || "GIG", c = L.t.volta ? [L.v?.dest || L.t.de[0], L.t.para[0]] : [L.t.de[0], L.t.para.includes(rio) ? rio : L.t.para[0]]; return c[fim]; };
+  const total = I.p + V.p, cada = Math.round(total / n), red = !!A && A.ida === I.d && A.volta === V.d && cada <= A.max, m = ui.tar && !fora ? null : menorPar(Object.keys(data.precos), Object.keys(data.v.precos), data, fora ? 5 : 1);
+  const cod = (L, fim) => pontas(L.t, L.v?.dest)[fim];
   const perna = (L, nome) => {
-    const v = L.v, { loja, link } = linkDe(L);
+    const v = L.v, o = linkDe(L), qual = nome.toLowerCase();
     return `<div class="perna"><p class="perna-topo"><b>${nome}</b><span>${esc(dShort(L.d))}</span><strong>${money(L.p)}</strong></p>
-      <div class="perna-rota"><span><b>${v ? esc(v.dep) : cod(L, 0)}</b><small>${v ? cod(L, 0) : ""}</small></span><span class="perna-ar"><i>${icon("jet")}</i><small>${v ? `${esc(v.cia)}, ${v.stops ? "1 parada" : "direto"}` : "voo direto"}</small></span><span><b>${v ? arrTxt(v.arr) : cod(L, 1)}</b><small>${v ? cod(L, 1) : ""}</small></span></div>
-      <div class="acoes-2">${link ? `<a class="botao principal" href="${esc(link)}" target="_blank" rel="noopener" aria-label="Comprar a ${nome.toLowerCase()}${loja ? ` na ${loja[0]}` : ""}">${loja ? `Comprar na ${loja[0]}` : "Ver e comprar"}</a>` : `<button type="button" class="botao principal" data-perna="${L.leg}">Ver horários</button>`}<button type="button" class="botao" data-perna="${L.leg}" aria-label="Trocar a ${nome.toLowerCase()}">Trocar</button></div></div>`;
+      <div class="perna-rota"><span><b>${v ? esc(v.dep) : cod(L, 0)}</b><small>${v ? cod(L, 0) : ""}</small></span><span class="perna-ar"><i>${icon("jet")}</i><small>${v ? `${esc(v.cia)}, ${paradas(v)}` : fora ? "menor preço" : "voo direto"}</small></span><span><b>${v ? arrTxt(v.arr) : cod(L, 1)}</b><small>${v ? cod(L, 1) : ""}</small></span></div>
+      <div class="acoes-2">${o.link ? `<a class="botao principal" href="${esc(o.link)}" target="_blank" rel="noopener"${elo(o)} aria-label="${v ? "Comprar" : "Ver"} a ${qual}${o.loja ? ` na ${o.loja[0]}` : " no Google"}">${rotuloCompra(o)}</a>` : `<button type="button" class="botao principal" data-perna="${L.leg}">Ver horários</button>`}<button type="button" class="botao" data-perna="${L.leg}" aria-label="Trocar a ${qual}">Trocar</button></div></div>`;
   };
   const mala = !ui.tar ? "" : I.tar ? " Mala grande somada só na ida: na volta, some no site." : " Mala grande não está somada: some no site.";
   ui.zapPar = `${data.rota.de_nome} e ${data.rota.para_nome}, ida e volta\n${[["Ida", I], ["Volta", V]].map(([nome, L]) => { const { link } = linkDe(L); return `${nome}: ${dLong(L.d).toLowerCase()}, ${L.v ? `${L.v.cia} ${L.v.dep}, ` : ""}${money(L.p)}${link ? `\n${link}` : ""}`; }).join("\n")}\nTotal: ${money(total)} para ${pessoas(n)}${n > 1 ? ` (${money(cada)} cada)` : ""}`;
   return `<section class="melhor par ${red ? "vermelho" : "superficie"}"${red ? ` role="alert"` : ""}>
-      <div class="par-topo"><h2 class="rotulo">${red ? icon("bell") + "Alerta vermelho" : "Ida e volta"}</h2>
+      <div class="par-topo"><h2 class="rotulo">${red ? icon("bell") + "Alerta vermelho" : fora ? `Ida e volta, ${esc(data.rota.para_nome)}` : "Ida e volta"}</h2>
         <p class="melhor-preco"><strong class="total">${money(total)}</strong> <span>para ${pessoas()}${estimado() ? ", estimado" : ""}${n > 1 ? `, ${money(cada)} cada` : ""}</span></p>
-        ${red ? `<p class="melhor-nota">Chegou no seu preço: até ${money(A.max)} por pessoa. Confirme no site antes de pagar.</p>` : m && m.total < total - 1 ? `<button type="button" class="link melhor-linha" data-par="${m.ida}|${m.volta}"><span>Mais barata: ${esc(curta(m.ida))} a ${esc(curta(m.volta))}, <b>${money(m.total)}</b></span>${icon("chev")}</button>` : m ? `<p class="melhor-nota"><span class="bom">São as datas mais baratas agora</span></p>` : ""}</div>
+        ${red ? `<p class="melhor-nota">Chegou no seu preço: até ${money(A.max)} por pessoa. Confirme no site antes de pagar.</p>` : m && m.total < total - 1 ? `<button type="button" class="link melhor-linha" data-par="${m.ida}|${m.volta}" data-aqui><span>Mais barata${fora ? ", 5 dias ou mais" : ""}: ${esc(curta(m.ida))} a ${esc(curta(m.volta))}, <b>${money(m.total)}</b></span>${icon("chev")}</button>` : m && (!fora || Math.abs(m.total - total) < 2) ? `<p class="melhor-nota"><span class="bom">São as datas mais baratas agora</span></p>` : ""}</div>
       <div class="pernas">${perna(I, "Ida")}${perna(V, "Volta")}</div>
-      <div class="par-pe"><p>São duas compras, uma para cada voo.${mala}</p><button type="button" class="link" data-avisar-iv>${icon(red || parVigiado() ? "check" : "bell")}<span>${parVigiado() ? "Aviso ligado" : "Avisar quando baixar"}</span></button><button type="button" class="link" data-mandar-par>${icon("share")}<span>Compartilhar</span></button></div></section>`;
+      <div class="par-pe"><p>${fora && data.rota.pais !== "BR" ? "Fora do Brasil, a ida e volta na mesma passagem pode sair mais barata. Compare antes de comprar." : "São duas compras, uma para cada voo."}${mala}</p>${fora ? `<a class="link" href="${esc(idaVoltaLink(I.d, V.d, data, n))}" target="_blank" rel="noopener">${icon("ext")}<span>Ver as duas juntas</span></a>` : `<button type="button" class="link" data-avisar-iv>${icon(red || parVigiado() ? "check" : "bell")}<span>${parVigiado() ? "Aviso ligado" : "Avisar quando baixar"}</span></button>`}<button type="button" class="link" data-mandar-par>${icon("share")}<span>Compartilhar</span></button></div></section>`;
 }
-const parVigiado = () => { const c = cfgIv(); return ligado() && !!c?.on && c.ida.includes(ui.day) && c.volta.includes(ui.volta); };
+/* lugar novo, ainda sem preço: diz o que está acontecendo e já deixa um caminho */
+function cartaoEspera() {
+  const nome = esc(data.rota.para_nome), c = data.lugar, dia = isoDe(new Date(Date.now() + 30 * 864e5)), min = (Date.now() - (pedidos()[`${c}||`] || Date.now())) / 6e4, bot = (attr, t) => `<button type="button" class="botao principal" ${attr}>${t}</button>`;
+  const [h, p, b, gira] = data.vazio ? [`Sem voos para ${nome} agora`, "O Google não mostra passagem saindo de João Pessoa nessas datas. O app procura de novo sozinho.", bot("data-onde", "Escolher outro lugar")]
+    : semEnvio.has(c) ? ["O pedido não saiu", "Confira a internet. O app tenta de novo sozinho.", bot("data-pedir", "Tentar de novo")]
+    : velho(casa) ? ["As buscas estão paradas", `Os preços de ${nome} chegam quando elas voltarem.`, ""]
+    : min > 20 ? ["Está demorando mais que o normal", `Peça de novo os preços de ${nome}.`, bot("data-pedir", "Pedir de novo")]
+    : [`Buscando os preços de ${nome}`, "Leva uns 5 a 10 minutos. Pode fechar o app: eles ficam guardados aqui.", "", true];
+  return `<section class="melhor superficie espera"><div><h2 class="rotulo">${gira ? `<i class="roda" aria-hidden="true"></i>` : ""}João Pessoa para ${nome}</h2><p class="melhor-dia">${h}</p><p class="melhor-voo">${p}</p></div><div class="acoes-2${b ? "" : " so-um"}">${b}<a class="botao" href="${esc(gfLink(dia, data))}" target="_blank" rel="noopener">Ver no Google</a></div></section>`;
+}
+const parVigiado = () => { const c = cfgIv(); return data === casa && ligado() && !!c?.on && c.ida.includes(ui.day) && c.volta.includes(ui.volta); };
 /* troca entre "Ida e volta" e "Só ida": a ida escolhida continua a mesma */
 const trocarCena = (f) => {
   if (!document.startViewTransition || calmo()) return f();
   const t = document.startViewTransition(f); [t.ready, t.finished, t.updateCallbackDone].forEach((p) => p?.catch(() => {}));
 };
 function mudarTipo(t) {
-  if (!data || (t === "iv") === iv()) return;
+  if (!data || (t === "iv") === (LS.getItem(TIPO) === "iv" && (temVolta() || !!data.lugar))) return;
   trocarCena(() => { LS.setItem(TIPO, t); ui.leg = "ida"; ui.open = null; ui.all = false; ajustarPar(); render(); globoRota(); });
 }
 function irPar(ida, volta) {
@@ -395,9 +428,9 @@ function escolherVoo() {
   else { renderFlights(); scrollTo({ top: 0, behavior: smooth() }); }
 }
 function renderAlerts() {
-  const parou = (renderAlerts.parou = velho()), meus = diasAviso(), { ap, b, queda } = alertas(), A = alertaIv(), dupla = iv();
-  const ev = (data.eventos || []).filter((e) => !e.data || meus.includes(e.data)), red = (!!b && !b.duvida) || !!A, noCartao = dupla && A && A.ida === ui.day && A.volta === ui.volta && !tarDe(dayOf(ui.day, data));
-  if (pintarEm($("#melhor"), (A && !noCartao ? linhaIv(A) : "") + (dupla && b ? linhaSo(b) : "") + (dupla ? cartaoIv(A) : b ? cartaoAlerta(b, ap.length - 1) : cartaoMelhor(queda)))) contar();
+  const parou = (renderAlerts.parou = velho() || velho(casa)), meus = diasAviso(), { ap, b, queda } = alertas(), A = alertaIv(), dupla = iv(), fora = data !== casa;
+  const ev = (casa.eventos || []).filter((e) => !e.data || meus.includes(e.data)), red = (!!b && !b.duvida) || !!A, noCartao = !fora && dupla && A && A.ida === ui.day && A.volta === ui.volta && !tarDe(dayOf(ui.day, data));
+  if (pintarEm($("#melhor"), (A && !noCartao ? linhaIv(A) : "") + ((dupla || fora) && b ? linhaSo(b) : "") + (fora && !ordem(data).length ? cartaoEspera() : dupla ? cartaoIv(fora ? null : A) : b && !fora ? cartaoAlerta(b, ap.length - 1) : cartaoMelhor(fora ? null : queda)))) contar();
   /* o resto dos avisos mora no sino */
   const c = cfgIv(), algum = soOn() || c?.on;
   pintarEm($("#av-estado"), (b ? linhaSo(b) : "") + (A ? linhaIv(A) : "") || `<p class="estado"><span><b>${!algum ? "Nenhum aviso escolhido" : soOn() && !meus.length ? "Os dias dos seus avisos já passaram" : parou ? "As buscas pararam" : "Sem alerta vermelho agora"}</b><small>${!algum ? "Ligue um dos dois aqui embaixo." : "Ele aparece quando chegar no seu preço."}</small></span></p>`);
@@ -414,21 +447,37 @@ function renderAlerts() {
 const limparSelo = () => { try { navigator.clearAppBadge?.()?.catch(() => {}); } catch {} };
 
 /* ---------- Links de busca para qualquer data ---------- */
-function gfLink(iso, trip = T(), n = npax(), direto = false) {
-  const enc = (t) => [...t].map((c) => c.charCodeAt(0));
-  const ap = (tag, l) => l.flatMap((x) => [tag, 0x07, 0x08, 0x01, 0x12, 0x03, ...enc(x)]);
-  const body = [0x12, 0x0a, ...enc(iso), ...(direto ? [0x28, 0] : []), ...ap(0x6a, trip.de), ...ap(0x72, trip.para)];
-  const b = [0x08, 0x1c, 0x10, 0x02, 0x1a, body.length, ...body, ...Array(n).fill([0x40, 0x01]).flat(), 0x48, 0x01, 0x98, 0x01, 0x02];
-  const tfs = btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  return `https://www.google.com/travel/flights/search?tfs=${tfs}&hl=pt-BR&curr=BRL&gl=BR`;
+/* Google Voos. Cada perna: [de, para, dia, trechos, só direto]. pag "booking" + trechos = abre no voo exato; duas pernas = ida e volta na mesma passagem. */
+function gfUrl(pernas, n, pag = "search") {
+  const enc = (t) => [...t].map((c) => c.charCodeAt(0)), ap = (tag, l) => l.flatMap((x) => [tag, 7, 8, 1, 0x12, 3, ...enc(x)]), tam = (k) => { const o = []; while (k > 127) { o.push((k & 127) | 128); k >>= 7; } o.push(k); return o; };
+  const perna = ([de, para, dia, tr, direto]) => {
+    const c = [0x12, 10, ...enc(dia), ...(tr || []).flatMap(([o, dt, d, cia, num]) => { const x = [10, 3, ...enc(o), 0x12, 10, ...enc(dt), 0x1a, 3, ...enc(d), 0x2a, 2, ...enc(cia), 0x32, num.length, ...enc(num)]; return [0x22, x.length, ...x]; }), ...(direto ? [0x28, 0] : []), ...ap(0x6a, de), ...ap(0x72, para)];
+    return [0x1a, ...tam(c.length), ...c];
+  };
+  const b = [8, 0x1c, 0x10, 2, ...pernas.flatMap(perna), ...Array(n).fill([0x40, 1]).flat(), 0x48, 1, 0x98, 1, pernas.length > 1 ? 1 : 2];
+  return `https://www.google.com/travel/flights/${pag}?tfs=${btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}&hl=pt-BR&curr=BRL&gl=BR`;
 }
+function gfLink(iso, trip = T(), n = npax(), direto = false) { return gfUrl([[trip.de, trip.para, iso, null, direto]], n); }
+const idaVoltaLink = (ida, volta, t, n = npax()) => gfUrl([[t.de, t.para, ida], [t.para, t.de, volta]], n);
+/* "LA3505 BSB TP58+1" = números dos voos e as escalas no meio (+1 = sai no dia seguinte) */
+function trechos(v, iso, t) {
+  const p = String(v?.cod || "").trim().split(/\s+/), [de, para] = pontas(t, v?.dest), r = []; let o = de;
+  if (!v?.cod || p.length % 2 === 0) return null;
+  for (let i = 0; i < p.length; i += 2) {
+    const m = /^([A-Z\d]{2})(\d{1,4})(?:\+(\d))?$/.exec(p[i]), d = p[i + 1] || para; if (!m || !/^[A-Z]{3}$/.test(d)) return null;
+    const dia = dObj(iso); dia.setDate(dia.getDate() + (+m[3] || 0)); r.push([o, isoDe(dia), d, m[1], m[2]]); o = d;
+  }
+  return r;
+}
+function vooLink(v, iso, t = T(), n = npax()) { const tr = trechos(v, iso, t), [de, para] = pontas(t, v?.dest); return tr ? gfUrl([[[de], [para], iso, tr]], n, "booking") : null; }
 /* Site de cada companhia, já no dia, no trecho e com o grupo certo. "dest" é o aeroporto do Rio: chegada na ida, saída na volta */
 const pontas = (t, dest) => (t.volta ? [dest || t.de[0], t.para[0]] : [t.de[0], dest || t.para[0]]);
 const golLink = (iso, trip = T(), n = npax(), dest) => { const [de, para] = pontas(trip, dest); return `https://b2c.voegol.com.br/compra/busca-parceiros?pv=br&tipo=DF&de=${de}&para=${para}&ida=${iso.slice(8, 10)}-${iso.slice(5, 7)}-${iso.slice(0, 4)}&ADT=${n}&CHD=0&INF=0`; };
 const latamLink = (iso, trip = T(), n = npax(), dest) => { const [de, para] = pontas(trip, dest); return `https://www.latamairlines.com/br/pt/oferta-voos?origin=${de}&inbound=null&outbound=${iso}T12%3A00%3A00.000Z&destination=${para}&adt=${n}&chd=0&inf=0&trip=OW&cabin=Economy&redemption=false&sort=RECOMMENDED`; };
 const azulLink = (iso, trip = T(), n = npax(), dest) => { const [de, para] = pontas(trip, dest); return `https://www.voeazul.com.br/br/pt/home/selecao-voo?c%5B0%5D.ds=${de}&c%5B0%5D.std=${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(0, 4)}&c%5B0%5D.as=${para}&p%5B0%5D.t=ADT&p%5B0%5D.c=${n}&p%5B0%5D.cp=false&f.dl=3&f.dr=3&cc=BRL`; };
 const LOJA = { gol: ["Gol", golLink], latam: ["LATAM", latamLink], azul: ["Azul", azulLink] };
-const lojaDe = (cia) => LOJA[CIAS.exec(cia || "")?.[1].toLowerCase()] || null;
+/* só quando o voo inteiro é de uma delas; fora do Brasil o site da Gol, da LATAM e da Azul costuma falhar, então vai pelo Google */
+const lojaDe = (cia, t = data) => ((t?.lugar && t.rota?.pais !== "BR") || / e /.test(cia || "") ? null : LOJA[CIAS.exec(cia || "")?.[1].toLowerCase()] || null);
 
 /* ---------- 1. Busca: quem, para onde, quando ---------- */
 /* nomes do grupo: só neste aparelho; sem nome, vale o número da pessoa */
@@ -451,10 +500,10 @@ function renderBusca() {
   pintarEm($("#v-onde"), `<span class="inteiro">${esc(data.rota.para_nome)}</span><span class="curto">${esc(cidade(data.rota.para_nome))}</span>`);
   $("#c-onde").setAttribute("aria-label", `De ${data.rota.de_nome} para ${data.rota.para_nome}. Mudar`);
   const dupla = iv();
-  $("#tipo").hidden = !temVolta(); $$("[data-tipo]").forEach((b) => b.setAttribute("aria-pressed", (b.dataset.tipo === "iv") === dupla));
+  const ivTela = dupla || (!!data.lugar && !temVolta() && LS.getItem(TIPO) === "iv"); $("#tipo").hidden = !temVolta() && !data.lugar; $$("[data-tipo]").forEach((b) => b.setAttribute("aria-pressed", (b.dataset.tipo === "iv") === ivTela));
   $("#busca").classList.toggle("dupla", dupla); $("#cal-volta").hidden = !dupla;
   $("#cal-b").disabled = !Object.keys(data.precos).length; $("#cal-r").textContent = dupla ? "Ida" : "Data";
-  $("#cal-d").textContent = ui.day ? dShort(ui.day) : "Escolher";
+  $("#cal-d").textContent = ui.day ? dShort(ui.day) : $("#cal-b").disabled ? "Aguarde" : "Escolher";
   $("#cal-b").setAttribute("aria-label", `${dupla ? "Ida" : "Data da viagem"}: ${ui.day ? dLong(ui.day) : "nenhuma"}. Abrir o calendário de preços`);
   $("#cal-vd").textContent = ui.volta ? dShort(ui.volta) : "Escolher";
   $("#cal-volta").setAttribute("aria-label", `Volta: ${ui.volta ? dLong(ui.volta) : "nenhuma"}. Abrir o calendário de preços`);
@@ -474,11 +523,11 @@ function renderQuem() {
 
 /* o que vai na mala: três escolhas, com o menor preço de cada uma nos dias da viagem */
 function renderMala() {
-  const volta = ui.tar, dias = diasPadrao().filter((d) => dayOf(d, data));
+  const volta = ui.tar, dias = diasDe().filter((d) => dayOf(d, data));
   const l = Object.entries(MALAS).map(([k, [, nome, txt]]) => { ui.tar = k; const q = k ? dias.filter((d) => temMala(d, data)) : dias, p = q.length ? Math.min(...q.map((d) => precoDia(d, data)).filter(Boolean)) : null; return { k, nome, txt, p: isFinite(p) ? p : null }; });
   ui.tar = volta;
   pintarEm($("#mala-c"), `<div class="opcoes" role="group" aria-label="O que vai na mala">${l.map((o) => `<button type="button" class="opcao" data-tar="${o.k}" aria-pressed="${o.k === ui.tar}">${icon(o.k === "" ? "mochila" : o.k === "classic" ? "bag" : "volta")}<span class="opcao-t"><strong>${o.nome}</strong><small>${o.txt}</small></span>${o.p ? `<span class="opcao-p"><small>desde</small>${money(o.p)}</span>` : ""}${icon("certo")}</button>`).join("")}</div>
-    <p class="fine left">${l[1].p ? `Preço de ida para ${pessoas()}. ` : ""}Só a Gol mostra o preço com mala antes da compra, e só nos dias da viagem. Na LATAM, na Azul e nos outros dias, a mala grande é somada no site da companhia.</p>`);
+    <p class="fine left">${data.lugar ? "Para este lugar, os preços são sem mala grande. Ela é somada no site da companhia, antes de pagar." : `${l[1].p ? `Preço de ida para ${pessoas()}. ` : ""}Só a Gol mostra o preço com mala antes da compra, e só nos dias da viagem. Na LATAM, na Azul e nos outros dias, a mala grande é somada no site da companhia.`}</p>`);
 }
 
 /* ---------- 2. Preço por dia ---------- */
@@ -497,7 +546,7 @@ function renderDays() {
   $("#quando").hidden = !g; if (!g) return;
   ui.grupo = g.id;
   const V = T(), malas = ui.tar ? g.dias.filter((d) => temMala(d)) : [], conta = malas.length ? malas : g.dias;   // com mala, "mais barato" só entre os dias que têm o preço com mala
-  const red = new Set(volta ? [] : alertas().ap.filter((a) => !a.duvida).map((a) => a.data)), ps = conta.map((d) => precoDia(d)).filter(Boolean), min = Math.min(...ps), varia = ps.some((p) => p > min), unico = varia ? melhorDia(g.dias) : null, iguais = varia ? conta.filter((d) => d !== unico && precoDia(d) === min) : [];
+  const red = new Set(volta || data !== casa ? [] : alertas().ap.filter((a) => !a.duvida).map((a) => a.data)), ps = conta.map((d) => precoDia(d)).filter(Boolean), min = Math.min(...ps), varia = ps.some((p) => p > min), unico = varia ? melhorDia(g.dias) : null, iguais = varia ? conta.filter((d) => d !== unico && precoDia(d) === min) : [];
   const f = document.activeElement, foco = f && $("#quando").contains(f) ? (f.dataset.day ? `[data-day="${f.dataset.day}"]` : f.dataset.grupo ? `[data-grupo="${f.dataset.grupo}"]` : f.dataset.leg ? `[data-leg="${f.dataset.leg}"]` : "") : "";
   S.hidden = G.length < 2;
   pintarEm(S, G.map((x) => `<button type="button" data-grupo="${x.id}" aria-pressed="${x === g}">${x.nome}</button>`).join(""));
@@ -507,7 +556,7 @@ function renderDays() {
   }).join(""));
   if (foco) $(`#quando ${foco}`)?.focus({ preventScroll: true });
   const mala = malas.length ? (ui.tar === "flex" ? ", com mala grande e remarcação" : ", com mala grande") : ui.tar ? ", sem mala grande: ela é somada no site" : "";
-  $("#days-h").textContent = `${ps.length ? `Total ${estimado() ? "estimado " : ""}${volta ? "só da volta " : dupla ? "só da ida " : ""}para ${pessoas()}, voo direto${mala}.` : ""}${iguais.length ? ` ${iguais.length > 1 ? "Mesmo preço em" : "Mesmo preço no dia"} ${listaDias(iguais)}.` : ""}`;
+  $("#days-h").textContent = `${ps.length ? `Total ${estimado() ? "estimado " : ""}${volta ? "só da volta " : dupla ? "só da ida " : ""}para ${pessoas()}, ${data.lugar ? "com ou sem parada" : "voo direto"}${mala}.` : ""}${iguais.length ? ` ${iguais.length > 1 ? "Mesmo preço em" : "Mesmo preço no dia"} ${listaDias(iguais)}.` : ""}`;
   posDias();
 }
 /* leva a faixa até o dia escolhido, sempre com os dias inteiros; não mexe se a pessoa só rolou */
@@ -543,14 +592,14 @@ function escolhas(x) {
   const m = tar ? null : por(dir.some((v) => v.total_malas) ? dir.filter((v) => v.total_malas) : par.filter((v) => v.total_malas), (v) => v.total_malas);
   if (m) poe(m, "Com mala grande", `Com mala grande: ${money(m.total_malas)}`, true);
   poe(por(l.filter((v) => v.dur_min), (v) => v.dur_min), "Mais rápido");
-  while (L.length < 3) { const v = por(dir.filter((v) => !tem(v)), total) || por(par.filter((v) => !tem(v)), total); if (!v) break; poe(v, v.stops ? "Com 1 parada" : "Outro horário"); }
+  while (L.length < 3) { const v = por(dir.filter((v) => !tem(v)), total) || por(par.filter((v) => !tem(v)), total); if (!v) break; poe(v, v.stops ? `Com ${paradas(v)}` : "Outro horário"); }
   return L;
 }
 /* no ida e volta, o voo que a pessoa escolheu nesta perna */
 const escolhido = (v) => iv() && ui.esc[ui.leg] === chaveVoo(v);
 
 /* ---------- 4. Lista de voos ---------- */
-const noAero = (v) => !ui.aero || (v.dest === "SDU" ? "SDU" : "GIG") === ui.aero;
+const noAero = (v) => !!data.lugar || !ui.aero || (v.dest === "SDU" ? "SDU" : "GIG") === ui.aero;
 const nFiltros = () => [ui.direct, ui.per, ui.aero].filter(Boolean).length;
 function visibleFlights() {
   const x = dayOf(diaT()), tar = tarDe(x), preco = (v) => valor(v, tar);
@@ -561,10 +610,11 @@ function visibleFlights() {
   const key = { preco: (v) => v.stops * 1e7 + preco(v), valor: preco, saida: (v) => hm(v.dep), duracao: (v) => v.dur_min ?? 9999 }[ui.sort];
   return l.sort((a, b) => key(a) - key(b) || preco(a) - preco(b));
 }
-const paradaTxt = (v) => (v.stops === 0 ? "direto" : `1 parada${v.via ? " em " + esc(v.via) : ""}`);
+const escalas = (v) => (v.cod ? v.cod.split(/\s+/).filter((_, i) => i % 2) : v.via && !/\d/.test(v.via) ? [v.via] : []);
+const paradaTxt = (v) => paradas(v) + (v.stops && escalas(v).length ? " em " + esc(escalas(v).join(" e ")) : "");
 /* a queda ou alta é do menor preço do dia: aparece junto do voo que mudou, não de outro */
 const mudou = (v, x) => (!tarDe(x) && x.menor != null && Math.abs(v.total - x.menor) < 2 ? varTag(x.variacao) : "");
-const noAlerta = (v, x) => !naVolta() && alertas().ap.some((a) => !a.duvida && a.data === x.data && a.id === v.id);
+const noAlerta = (v, x) => data === casa && !naVolta() && alertas().ap.some((a) => !a.duvida && a.data === x.data && a.id === v.id);
 /* cartão curto: horário, companhia, direto ou com parada, e o total. O resto abre no toque. */
 function cartao(v, x, e) {
   const mala = !!e?.mala, p = mala ? v.total_malas : valor(v, tarDe(x)), t = e ? e.t : (escolhas(x).find((y) => y.v === v)?.t || []).filter((y) => /barato|rápido/.test(y));
@@ -576,13 +626,17 @@ function cartao(v, x, e) {
     <button type="button" class="voo-abrir" data-open="${esc(v.id)}"${mala ? " data-mala" : ""} aria-label="${esc(v.cia)} ${esc(v.dep)}, ${paradaTxt(v)}, ${money(p)}${mala ? " com mala grande" : ""}: ver detalhes e comprar"></button></article>`;
 }
 /* dia do calendário sem horários lidos: há o preço, os horários estão no site de cada companhia */
+/* o pedido dos horários está a caminho? (não saiu, a busca parou ou já passou da hora: melhor mandar para o Google) */
+const vemHorario = (d) => { const c = data.lugar, l = Object.entries(pedidos()).filter(([k]) => k.startsWith(c + "|") && k.includes(d)).map((x) => x[1]); return !semEnvio.has(c) && !velho(casa) && (!l.length || Date.now() - Math.max(...l) < 12e5); };
 function soPreco(x) {
+  if (data.lugar) return `<div class="superficie vazio" style="padding-block:28px">${icon("clock")}<h2>${money(x.p)} para ${pessoas()}</h2><p class="apoio">Menor preço do dia, com ou sem parada, visto ${vistoEm(x.em)}. ${vemHorario(x.data) ? "Os horários chegam aqui em uns 5 a 10 minutos." : "Veja os horários no Google."}</p><a class="botao" href="${esc(gfLink(x.data))}" target="_blank" rel="noopener">Ver os voos no Google</a></div>`;
   return `<div class="superficie vazio" style="padding-block:28px">${icon("clock")}<h2>${money(x.p)} para ${pessoas()}</h2><p class="apoio">Voo direto, preço visto ${vistoEm(x.em)}. Veja os horários no site da companhia.</p>
-    <div class="lojas">${Object.values(LOJA).map(([nome, f]) => `<a class="botao" href="${esc(f(x.data))}" target="_blank" rel="noopener">${nome}</a>`).join("")}</div>${iv() ? "" : avDia(x.data)}</div>`;
+    <div class="lojas">${Object.values(LOJA).map((l) => `<a class="botao" href="${esc(l[1](x.data))}" target="_blank" rel="noopener"${elo({ loja: l, gf: x.link_gf })}>${l[0]}</a>`).join("")}</div><a class="link" href="${esc(x.link_gf)}" target="_blank" rel="noopener">Ver no Google</a>${iv() ? "" : avDia(x.data)}</div>`;
 }
 function renderFlights() {
   const x = dayOf(diaT()), todos = voosDe(x), seco = !!x?.fora && !x.voos.length, nf = nFiltros(), E = escolhas(x), sobra = !!x && todos.length > E.length;
   const curto = !ui.all && !nf, l = curto ? E.map((e) => e.v) : visibleFlights(), dia = x ? dShort(x.data).toLowerCase() : "", qual = !iv() ? "" : naVolta() ? "Volta: " : "Ida: ", M = (t) => (qual ? t[0].toLowerCase() + t.slice(1) : t);
+  $("#sec-list").hidden = !x && !!data.lugar; $("#f-rio").hidden = !!data.lugar;
   $("#count").textContent = !x ? "" : seco || !x.voos.length ? qual + (qual ? dia : dShort(x.data)) : qual + (curto && sobra ? M(`Melhores voos de ${dia}`) : `${l.length} ${l.length === 1 ? "voo" : "voos"} em ${dia}`);
   /* filtros e ordem só fazem sentido com a lista inteira aberta */
   ["#b-filtros", "#b-direto", ".ferramentas .seletor"].forEach((s) => ($(s).hidden = seco || curto || !(sobra || nf)));
@@ -611,17 +665,17 @@ function golBlock(v, tar) {
 const avDia = (d) => { const on = ligado() && diasAviso().includes(d); return `<button type="button" class="link${on ? " on" : ""}" id="av-dia" data-av-dia="${d}">${icon(on ? "check" : "bell")}<span>${on ? "Aviso ligado" : "Avisar deste dia"}</span></button>`; };
 const DVOO = $("#voo");
 function renderVoo() {
-  const x = dayOf(diaT()), v = x && vooDe(ui.open, x), t = T(), volta = naVolta(), dupla = iv(), rio = v?.dest === "SDU" ? "Santos Dumont" : "Galeão";
+  const x = dayOf(diaT()), v = x && vooDe(ui.open, x), t = T(), volta = naVolta(), dupla = iv(), rio = data.lugar ? v?.dest || (volta ? t.de[0] : t.para[0]) : v?.dest === "SDU" ? "Santos Dumont" : "Galeão";
   if (!v) { pintarEm($("#voo-c"), ""); if (aberto(DVOO)) fecharDlg(DVOO); return; }
   $("#voo-h").textContent = dupla ? (volta ? "Voo de volta" : "Voo de ida") : "Como comprar";
   /* quem tocou no cartão "Com mala grande" vê aqui o mesmo preço que tocou */
-  const tar0 = tarDe(x), mala = !tar0 && ui.mala && !!v.total_malas, tar = mala ? "classic" : tar0, n = npax(), bse = raw.viagens.find((y) => y.id === data.id)?.adultos || n, base1 = valor(v, tar0), p = mala ? v.total_malas : base1;
-  const loja = lojaDe(v.cia), gf = safeUrl(v.link) || safeUrl(x.link_gf), buy = loja ? loja[1](x.data, t, n, v.dest) : gf;
-  const comprar = buy ? `<a class="${dupla ? "link" : "botao principal"}" id="comprar" href="${esc(buy)}" target="_blank" rel="noopener">${loja ? `Comprar ${dupla ? "só este voo " : ""}na ${loja[0]}` : "Ver e comprar"}${icon("ext")}</a>` : "";
+  const tar0 = tarDe(x), mala = !tar0 && ui.mala && !!v.total_malas, tar = mala ? "classic" : tar0, n = npax(), bse = data.adultos || n, base1 = valor(v, tar0), p = mala ? v.total_malas : base1;
+  const onde = compra(v, x, t, n), { loja, gf, link: buy } = onde;
+  const comprar = buy ? `<a class="${dupla ? "link" : "botao principal"}" id="comprar" href="${esc(buy)}" target="_blank" rel="noopener"${elo(onde)}>${loja ? `Comprar ${dupla ? "só este voo " : ""}na ${loja[0]}` : "Ver e comprar"}${icon("ext")}</a>` : "";
   const nota = v.avaliacao === "baixo" ? "O Google considera este preço baixo." : v.avaliacao === "alto" ? "O Google considera este preço alto." : "";
   const dado = (ic, txt) => `<p class="linha-dado">${icon(ic)}<span>${txt}</span></p>`;
   const separado = n > 1 ? `<section><h3>Comprar juntos ou separado?</h3><p class="apoio">Às vezes sobram poucos lugares no preço menor, e comprar em partes sai mais barato. Vale a pena se 1 pessoa custar menos de <b>${money(Math.round(base1 / n))}</b>.</p>
-      <div class="separado">${[1, 2].filter((q) => q < n).map((q) => `<a class="chip" href="${esc(loja ? loja[1](x.data, t, q, v.dest) : gfLink(x.data, t, q, v.stops === 0))}" target="_blank" rel="noopener">Preço para ${q}${icon("ext")}</a>`).join("")}</div></section>` : "";
+      <div class="separado">${[1, 2].filter((q) => q < n).map((q) => `<a class="chip" href="${esc(loja ? loja[1](x.data, t, q, v.dest) : (v.cod && vooLink(v, x.data, t, q)) || gfLink(x.data, t, q, v.stops === 0))}" target="_blank" rel="noopener">Preço para ${q}${icon("ext")}</a>`).join("")}</div></section>` : "";
   pintarEm($("#voo-c"), `<section>
       <p class="apoio">${esc(dLong(x.data))}</p>
       <div class="trajeto"><div><b class="hora">${esc(v.dep)}</b><small>${esc(t.rota.de_nome)}${volta ? `<br>${rio}` : ""}</small></div>
@@ -630,15 +684,15 @@ function renderVoo() {
       <div class="total-bloco">${capsula(n)}<strong class="total">${money(p)}</strong>
         <p class="apoio">${n > 1 ? `${money(Math.round(p / n))} por pessoa, ` : ""}com taxas${tar ? (tar === "classic" ? " e mala grande" : ", mala grande e remarcação") : ""}</p>${!mala && mudou(v, x) ? `<p>${mudou(v, x)}</p>` : ""}
         ${n !== bse ? `<p class="apoio">Estimado para ${pessoas()}. Confira o total no site antes de pagar.</p>` : ""}</div>
-      <div class="acoes">${dupla ? comprar : avDia(x.data)}<button type="button" class="link" id="mandar">${icon("share")}<span>Compartilhar</span></button></div>
+      <div class="acoes">${dupla ? comprar : data.lugar ? "" : avDia(x.data)}<button type="button" class="link" id="mandar">${icon("share")}<span>Compartilhar</span></button></div>
     </section>
     <section><h3>Antes de comprar</h3>
       ${dado("plane", `<b>${esc(v.cia)}</b>. ${x.fora ? `Preço visto ${vistoEm(x.em)}.` : v.vendedor ? "Preço da própria companhia." : `Confirme o preço no site ${loja ? "da " + loja[0] : "da companhia"} antes de pagar.`}${nota ? " " + nota : ""}`)}
-      ${dado("bag", tar ? (tar === "classic" ? "Já com mala grande e escolha de assento." : "Com mala grande, e dá para remarcar ou pedir reembolso.") : v.total_malas ? `Mochila e mala de mão incluídas. Com mala grande: <b>${money(v.total_malas)}</b>.` : "Mochila e mala de mão incluídas. Mala grande é paga à parte, no site da companhia.")}
-      ${dado("ext", `Você paga no site ${loja ? "da " + loja[0] : "da companhia"}, nunca aqui.${loja?.[0] === "LATAM" && gf ? ` Se ele não abrir, <a class="link" href="${esc(gf)}" target="_blank" rel="noopener">veja no Google</a>.` : ""}`)}
+      ${dado("bag", tar ? (tar === "classic" ? "Já com mala grande e escolha de assento." : "Com mala grande, e dá para remarcar ou pedir reembolso.") : v.total_malas ? `Mochila e mala de mão incluídas. Com mala grande: <b>${money(v.total_malas)}</b>.` : data.lugar ? "Antes de pagar, veja no site o que a passagem inclui. Mala grande costuma ser à parte." : "Mochila e mala de mão incluídas. Mala grande é paga à parte, no site da companhia.")}
+      ${dado("ext", loja ? `Você paga no site da ${loja[0]}, nunca aqui. Se ele não abrir, <a class="link" href="${esc(gf)}" target="_blank" rel="noopener">veja este voo no Google</a>.` : "O botão abre este voo no Google. Lá, compre no site da própria companhia.")}
     </section>${golBlock(v, tar)}${separado}`);
   pintarEm($("#voo-pe"), `<div class="quanto"><strong class="total">${money(p)}</strong>${n > 1 ? `para ${pessoas(n)}` : "com taxas"}</div>${!dupla ? comprar : `<button type="button" class="botao principal" id="escolher">${escolhido(v) ? "Escolhido" : `Escolher esta ${volta ? "volta" : "ida"}`}</button>`}`);
-  ui.zap = `${t.rota.de_nome} → ${t.rota.para_nome}, ${dLong(x.data).toLowerCase()}\n${money(p)} para ${pessoas(n)}${n > 1 ? ` (${money(Math.round(p / n))} cada)` : ""}\n${v.cia} ${v.dep}, ${v.stops === 0 ? "direto" : "1 parada"}${mala ? ", com mala grande" : ""}${buy ? `\nVer e comprar: ${buy}` : ""}`;
+  ui.zap = `${t.rota.de_nome} → ${t.rota.para_nome}, ${dLong(x.data).toLowerCase()}\n${money(p)} para ${pessoas(n)}${n > 1 ? ` (${money(Math.round(p / n))} cada)` : ""}\n${v.cia} ${v.dep}, ${paradas(v)}${mala ? ", com mala grande" : ""}${buy ? `\nVer e comprar: ${buy}` : ""}`;
 }
 function abrirVoo(id, mala = false) {
   ui.open = id; ui.mala = mala; renderVoo();
@@ -726,13 +780,13 @@ async function mandarVoo(texto = ui.zap) {
 
 /* ---------- Render: gráfico ---------- */
 /* o gráfico só existe para os dias acompanhados */
-const diaGraf = () => [ui.graf_dia, ui.day, melhorDia(diasPadrao(), data)].find((d) => (data.dias || []).some((x) => x.data === d)) || null;
+const diaGraf = () => [ui.graf_dia, data === casa && ui.day, melhorDia(diasPadrao(casa), casa)].find((d) => d && (casa.dias || []).some((x) => x.data === d)) || null;
 function renderChart() {
   if ($("#graf").hidden || !aberto($("#notif"))) return;
   const k = ui.chart, dia = diaGraf();
   $$("[data-chart]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.chart === k));
-  const h = (data.historico || []).map((p) => ({ ...p, t: parseTs(p.em) })).filter((p) => p.t && typeof p[k] === "number");
-  const datas = (data.dias || []).map((x) => x.data);
+  const h = (casa.historico || []).map((p) => ({ ...p, t: parseTs(p.em) })).filter((p) => p.t && typeof p[k] === "number");
+  const datas = (casa.dias || []).map((x) => x.data);
   if (new Set(h.map((p) => +p.t)).size < 2) {
     $("#chart").innerHTML = `<div class="empty">O gráfico aparece depois da segunda busca.</div>`; $("#legend").innerHTML = ""; return;
   }
@@ -782,19 +836,95 @@ $("#chart").addEventListener("pointerleave", (e) => { if (e.pointerType === "mou
 
 /* ---------- Render: topo ---------- */
 function renderMeta() {
-  const t = parseTs(data.atualizado_em);
-  if (!t) { $("#updated").textContent = ""; return; }
+  const t = parseTs(data.atualizado_em), parou = velho() || velho(casa), diz = parou && !semRede && !primeira;   // sem internet no aparelho não dá para saber se a busca parou
   const min = Math.max(0, Math.floor((Date.now() - t) / 60000));
-  $("#updated").textContent = min < 1 ? "Atualizado agora" : min < 60 ? `Atualizado há ${min} min` : min < 1440 ? `Atualizado há ${Math.floor(min / 60)} h ${min % 60} min` : `Atualizado há ${Math.floor(min / 1440)} dia(s)`;
-  const parou = velho(), diz = parou && !semRede && !primeira;   // sem internet no aparelho não dá para saber se a busca parou
-  if (diz) $("#stale").textContent = `As buscas pararam. Os preços são de ${vistoEm(data.atualizado_em)} e podem ter mudado.`;
+  $("#updated").textContent = !t ? (!data.lugar ? "" : parou ? "Buscas paradas" : data.vazio ? "Sem voos agora" : "Buscando os preços…") : min < 1 ? "Atualizado agora" : min < 60 ? `Atualizado há ${min} min` : min < 1440 ? `Atualizado há ${Math.floor(min / 60)} h ${min % 60} min` : `Atualizado há ${Math.floor(min / 1440)} dia(s)`;
+  if (diz) $("#stale").textContent = `As buscas pararam. Os preços são de ${vistoEm((t ? data : casa).atualizado_em)} e podem ter mudado.`;
   $("#stale").hidden = !diz; $("#app .status").classList.toggle("parou", parou);
-  if (parou !== renderAlerts.parou) renderAlerts();
+  if (parou !== renderAlerts.parou || esperaLugar()) renderAlerts();
 }
 
 /* ---------- Troca de viagem ---------- */
+/* ---------- Para onde: qualquer lugar do mundo ----------
+   A lista de cidades com aeroporto vem de lugares.json, só quando a pessoa abre a folha. */
+const limpo = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const pais = (() => { try { const n = new Intl.DisplayNames("pt-BR", { type: "region" }); return (c) => n.of(c) || c; } catch { return (c) => c; } })();
+const SUGERE = ["GRU", "FOR", "SSA", "LIS", "EZE", "MIA", "CDG", "SCL"];
+/* outros nomes de país (2 letras) e regiões inteiras */
+const REGIAO = { US: "eua|usa|america", GB: "inglaterra|gales|gra bretanha|uk", NL: "holanda", AE: "emirados", CZ: "tchequia|republica tcheca", KR: "coreia", TR: "turquia", ZA: "africa do sul",
+  europa: "PT ES FR IT GB IE NL BE DE AT CH CZ PL HU GR HR DK SE NO FI IS TR RO BG MT", caribe: "DO CU AW CW JM BS BB PR LC AG TT KY SX TC", "america do sul": "AR CL UY PY BO PE CO EC VE GY SR GF", "america do norte": "US CA MX", "america central": "PA CR GT SV HN NI BZ", asia: "JP CN KR TH SG ID IN VN MY PH HK TW AE QA IL MV LK", africa: "ZA EG MA KE TZ NG SN CV AO MZ ET MU SC", oceania: "AU NZ FJ PF" };
+let mundo = null, abrindo = null;
+function carregarMundo() {
+  if (mundo) return Promise.resolve();
+  return (abrindo = abrindo || pedir("lugares.json?v=32").then(({ r, corpo }) => {
+    if (!r.ok) throw new Error(r.status);
+    mundo = JSON.parse(corpo).map(([n, p, la, lo, a, , ap = ""]) => {
+      const pa = pais(p), ps = [limpo(pa), ...(REGIAO[p] || "").split("|"), ...Object.keys(REGIAO).filter((r) => r[2] && REGIAO[r].includes(p))], as = ap.split("|").map(limpo);
+      return { n, p, la, lo, a: a.split(" "), pais: pa, ps, as, k: " " + limpo(n), ka: " " + [...as, a.toLowerCase(), ...ps].join(" ") };
+    }).filter((m) => !m.a.includes("JPA"));
+  }).catch(() => {}).finally(() => { abrindo = null; if (data) renderTrips(); }));
+}
+/* cidade, país, região, estado, aeroporto ou apelido, com ou sem acento; lugares.json já vem com os mais procurados primeiro */
+function achar(q) {
+  const w = limpo(q), s = " " + w, partes = w.split(" ");
+  const nota = (m) => (m.ps.includes(w) || m.a.includes(w.toUpperCase()) ? 0 : m.k === s || m.as.includes(w) ? 1 : m.k.startsWith(s) ? 2 : m.k.includes(s) ? 3 : m.ka.includes(s) ? 4 : partes.length > 1 && partes.every((x) => (m.k + m.ka).includes(" " + x)) ? 5 : 9);
+  return (mundo || []).map((m, i) => [nota(m), i, m]).filter((x) => x[0] < 9).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, 40).map((x) => x[2]);
+}
 function renderTrips() {
-  pintarEm($("#trips"), (raw.viagens || []).map((t) => `<button type="button" class="cidade" aria-pressed="${t.id === data.id}" data-trip="${esc(t.id)}"><span class="cidade-texto"><strong>${esc(t.rota.para_nome)}</strong><span class="apoio">Saindo de ${esc(t.rota.de_nome)}</span></span><span class="codigos">${esc((t.para || []).join(", "))}</span>${icon("certo")}</button>`).join(""));
+  const q = $("#onde-q").value, s = limpo(q), E = $("#trips"), n = npax();
+  const linha = (c, nome, sub, cods, on) => `<button type="button" class="cidade" aria-pressed="${on}" data-lugar="${esc(c)}"><span class="cidade-texto"><strong>${esc(nome)}</strong><span class="apoio">${esc(sub)}</span></span><span class="codigos">${esc(cods)}</span>${icon("certo")}</button>`;
+  $("#onde-rio").hidden = !!s || !!data.lugar;
+  if (s) {
+    const l = achar(q);
+    pintarEm(E, l.length ? l.map((m) => linha(m.a[0], m.n, m.pais, m.a.slice(0, 2).join(", "), m.a[0] === (data.lugar || casa.para[0]))).join("") : `<p class="nada">${mundo ? /^(jpa|joao pessoa|paraiba)/.test(s) ? "João Pessoa é de onde vocês saem. Escolha o destino." : "Nenhum aeroporto com esse nome. Tente a cidade grande mais perto." : abrindo ? "Abrindo a lista de lugares…" : "Não consegui abrir a lista. Confira a internet e tente de novo."}</p>`);
+    return;
+  }
+  const preco = (t) => { const p = Object.values(t.calendario?.dias || {}).map((d) => d.p).filter(Boolean); return p.length ? `desde ${money(Math.round(Math.min(...p) * n / base(t)))}` : t.vazio ? "sem voos agora" : "buscando os preços"; };
+  const L = lista().filter((t) => t.lugar), S = SUGERE.map((c) => mundo?.find((m) => m.a.includes(c))).filter((m) => m && !L.some((t) => t.lugar === m.a[0]));
+  pintarEm(E, linha(casa.para[0], casa.rota.para_nome, "Preço acompanhado o dia todo, com alerta", casa.para.join(", "), data === casa)
+    + (L.length ? `<h3>Lugares que vocês pesquisam</h3>${L.map((t) => linha(t.lugar, t.rota.para_nome, `${pais(t.rota.pais)}, ${preco(t)}`, t.lugar, t.id === data.id)).join("")}` : "")
+    + (S.length ? `<h3>Sugestões</h3><div class="chips">${S.map((m) => `<button type="button" class="chip" data-lugar="${m.a[0]}">${esc(m.n)}</button>`).join("")}</div>` : ""));
+}
+function abrirOnde() {
+  $("#onde-q").value = ""; carregarMundo(); renderTrips(); $("#onde .painel-corpo").scrollTop = 0; abrirDlg($("#onde"));
+  if (matchMedia("(pointer: fine)").matches) $("#onde-q").focus();
+}
+$("#onde-q").addEventListener("input", () => { if (!mundo) carregarMundo(); renderTrips(); $("#onde .painel-corpo").scrollTop = 0; });
+$("#onde-q").addEventListener("keydown", (e) => { if (e.key === "Enter" && limpo(e.target.value)) { e.preventDefault(); $("#trips .cidade")?.click(); } });
+function escolherLugar(c) {
+  const rio = casa.para.includes(c);
+  if (!rio) {
+    const m = mundo?.find((x) => x.a[0] === c), t = (raw.lugares || []).find((x) => x.lugar === c), eu = meusLugares();
+    const novo = m ? { c, n: m.n, p: m.p, a: m.a.slice(0, 3), la: m.la, lo: m.lo } : eu.find((x) => x.c === c) || (t && { c, n: t.rota.para_nome, p: t.rota.pais, a: t.para }); if (!novo) return;
+    LS.setItem(LUG, JSON.stringify([novo, ...eu.filter((x) => x.c !== c)].slice(0, 5)));
+  }
+  fecharDlg($("#onde")); setTrip(rio ? casa.id : "x-" + c); scrollTo({ top: 0 });
+}
+/* Pedido para a busca: vai lacrado, como a inscrição dos avisos. O mesmo pedido sai no máximo 1 vez a cada 30 min. */
+const PEDI = "passagens.pedidos", semEnvio = new Set();
+const pedidos = () => { try { return JSON.parse(LS.getItem(PEDI)) || {}; } catch { return {}; } };
+async function pedirLugar(c, ida = "", volta = "", ja = false) {
+  const k = `${c}|${ida}|${volta}`;
+  if (pedirLugar.vai === k || (!ja && Date.now() - (pedidos()[k] || 0) < 18e5)) return !semEnvio.has(c);
+  pedirLugar.vai = k;
+  try {
+    await mandar({ rota: c, ...(ida && { ida }), ...(volta && { volta }) }); semEnvio.delete(c);
+    LS.setItem(PEDI, JSON.stringify({ ...Object.fromEntries(Object.entries(pedidos()).filter(([, t]) => Date.now() - t < 864e5)), [k]: Date.now() })); return true;
+  } catch { semEnvio.add(c); return false; } finally { pedirLugar.vai = ""; }
+}
+const seco = (d, t) => (d && t && dayOf(d, t) && !dayOf(d, t).voos.length ? d : "");   // dia com preço, mas ainda sem os horários
+const esperaLugar = () => !!data?.lugar && !ordem(data).length && !data.vazio;
+const esperando = () => esperaLugar() || (!!data?.lugar && Object.entries(pedidos()).some(([k, t]) => { const [c, i, v] = k.split("|"); return c === data.lugar && Date.now() - t < 12e5 && !!(seco(i, data) || seco(v, data.v)); }));
+/* pede o que falta na tela: o lugar novo inteiro ou os horários do dia escolhido. Também renova o lugar em uso, para ele não sair da fila. */
+function pedirFalta() {
+  clearTimeout(pedirFalta.t); if (!data?.lugar) return;
+  pedirFalta.t = setTimeout(async () => {
+    const c = data?.lugar; if (!c || !started) return;
+    const cheio = ordem(data).length, i = cheio ? seco(ui.day, data) : "", v = cheio && iv() ? seco(ui.volta, data.v) : "";
+    if (cheio && !i && !v && Date.now() - (pedidos()[`${c}||`] || 0) < 432e5) return;
+    const antes = semEnvio.has(c), ok = await pedirLugar(c, i, v);
+    if (antes === ok && data?.lugar === c) renderAlerts();
+  }, ordem(data).length ? 1200 : 50);
 }
 
 /* ---------- Ciclo ---------- */
@@ -809,28 +939,30 @@ function atender({ dia, volta, tipo }) {
 }
 function irDia(p) {
   if (!data || $("#app").hidden) { pedido = p; return; }
-  $$("dialog").filter((x) => aberto(x) && x !== DV).reverse().forEach(fecharDlg); atender(p); render(); globoRota(); scrollTo({ top: 0 });
+  $$("dialog").filter((x) => aberto(x) && x !== DV).reverse().forEach(fecharDlg); if (p.dia && !p.aqui) irCasa(); atender(p); render(); globoRota(); scrollTo({ top: 0 });
 }
 function render() {
-  if (pedido) { atender(pedido); pedido = null; }
+  if (pedido) { if (pedido.dia) irCasa(); atender(pedido); pedido = null; }
   if (!ui.day && iv()) {   // abre no alerta de ida e volta, ou no último par que a pessoa escolheu
     const A = alertaIv(); let s = null; try { s = JSON.parse(LS.getItem(PAR)); } catch {}
-    if (A) irPar(A.ida, A.volta);
-    else if (s && dayOf(s.ida, data)) { ui.day = s.ida; ui.volta = s.volta; ui.esc = { ida: s.vi, volta: s.vv }; }
+    if (A && data === casa) irPar(A.ida, A.volta);
+    else if (s && (s.t || casa.id) === data.id && dayOf(s.ida, data)) { ui.day = s.ida; ui.volta = s.volta; ui.esc = { ida: s.vi, volta: s.vv }; }
+    else if (data.lugar) { const m = menorPar(Object.keys(data.precos), Object.keys(data.v.precos), data, 5); if (m) { ui.day = m.ida; ui.volta = m.volta; } }
   }
-  if (!ui.day || !dayOf(ui.day, data)) ui.day = [alertas().b?.data, data.rota?.preferida, melhorDia(diasPadrao(), data), data.dias?.[0]?.data, ordem(data)[0]].find((d) => d && dayOf(d, data)) || null;
+  if (!ui.day || !dayOf(ui.day, data)) ui.day = [data === casa && alertas().b?.data, data.rota?.preferida, melhorDia(diasDe(), data), data.dias?.[0]?.data, ordem(data)[0]].find((d) => d && dayOf(d, data)) || null;
   ajustarPar();
-  renderTrips(); renderMeta(); renderBusca(); renderAlerts(); renderDays(); renderFlights(); renderVoo(); renderChart();
+  renderTrips(); renderMeta(); renderBusca(); renderAlerts(); renderDays(); renderFlights(); renderVoo(); renderChart(); pedirFalta();
+  if (cenaPara !== (data.lugar || "GIG")) globoRota();
 }
 function setDay(d) {
   if (!d || !dayOf(d)) return;
   const outro = d !== diaT();
   if (naVolta()) ui.volta = d; else ui.day = d;
-  if (outro) ui.esc[ui.leg] = null;
+  if (outro) { ui.esc[ui.leg] = null; ui.meuDia = true; }
   ajustarPar();
   ui.open = ui.graf_dia = null; ui.mala = false; ui.all = false;
   renderBusca(); if (iv()) renderAlerts(); renderDays(); renderFlights(); renderVoo(); renderChart();
-  if (outro) surgir();
+  pedirFalta(); if (outro) surgir();
 }
 /* Busca os preços novos. Só pede quando vale a pena: app na tela e dados com mais de 4 min e meio. */
 const PACOTE = "passagens.dados";
@@ -838,7 +970,7 @@ let pedindo = null, semRede = false, primeira = true;
 function refresh(ja = false) {
   if (!started) return;   // só busca depois do login e do cadastro
   if (pedindo) return pedindo;
-  if (!ja && raw && !semRede && (document.hidden || Date.now() - (parseTs(raw.gerado_em) || 0) < 27e4)) { if (data) renderMeta(); return; }
+  if (!ja && raw && !semRede && (document.hidden || (!esperando() && Date.now() - (parseTs(raw.gerado_em) || 0) < 27e4))) { if (data) renderMeta(); return; }
   pedindo = baixar().finally(() => { pedindo = null; });
   return pedindo;
 }
@@ -846,8 +978,8 @@ async function baixar() {
   try {
     const next = await fetchData(), changed = !raw || next.gerado_em !== raw.gerado_em, vazio = !raw, estreia = primeira;
     semRede = primeira = false; $("#error").hidden = true;
-    load(next);
-    if (changed) { LS.setItem(PACOTE, JSON.stringify(next)); render(); if (!$("#app").hidden) notifyNew(estreia); } else renderMeta();
+    const falta = esperaLugar() && data.id; load(next);
+    if (changed) { LS.setItem(PACOTE, JSON.stringify(next)); render(); if (!$("#app").hidden) notifyNew(estreia); if (falta && falta === data?.id && ordem(data).length && $("#toast").hidden) recado("Preços prontos", `João Pessoa para ${data.rota.para_nome}`); } else renderMeta();
     if (vazio) pronto();
   } catch (e) {
     semRede = true;
@@ -872,7 +1004,7 @@ function notifyNew(first) {
     A && { c: "vermelho", h: "Alerta vermelho, ida e volta", ic: "bell", p: A.total, d: `${A.ida}|${A.volta}`, s: `Ida ${curta(A.ida)}, volta ${curta(A.volta)}`, ir: `data-par="${A.ida}|${A.volta}"` },
     queda && { c: "verde", h: "O preço baixou", ic: "down", p: queda.p, d: queda.data, s: `${dLong(queda.data)}. Ainda acima do seu limite.`, ir: `data-so="${esc(queda.data)}|"` }].filter(Boolean);
   let ja = []; try { ja = JSON.parse(LS.getItem(AVISADO)) || []; } catch {}
-  const chave = (x) => [data.id, x.c, x.d, Math.round(x.p / n)].join("|"), novo = a.find((x) => !ja.includes(chave(x)));
+  const chave = (x) => [casa.id, x.c, x.d, Math.round(x.p / n)].join("|"), novo = a.find((x) => !ja.includes(chave(x)));
   if (!Array.isArray(ja)) ja = [];
   LS.setItem(AVISADO, JSON.stringify([...new Set([...a.map(chave), ...ja])].slice(0, 12)));
   if (!novo || first) return;
@@ -926,29 +1058,29 @@ $$("dialog").forEach((d) => d.addEventListener("close", () => { if (!$$("dialog"
 const CAL = $("#cal");
 let marc = null, modoCal = "", pernaCal = "ida";   // marc: dias marcados enquanto a pessoa escolhe os dias dos avisos. modoCal: "" (escolher a data), "so", "iv-ida" ou "iv-volta"
 function abrirCal(modo = "", perna = "ida") {
-  if (!Object.keys(data?.precos || {}).length) return;
+  if (!Object.keys((modo ? casa : data)?.precos || {}).length) return;
   const c = modo.startsWith("iv") && (cfgIv() || ivBase());
   modoCal = modo; pernaCal = modo === "iv-volta" || (!modo && iv() && perna === "volta") ? "volta" : "ida";
   marc = modo === "so" ? new Set(diasAviso()) : c ? new Set(pernaCal === "volta" ? c.volta : c.ida) : null;
   pintarCal(); abrirDlg(CAL); focarCal();
 }
 function pintarCal() {
-  const V = pernaCal === "volta" ? data.v : data, P = V.precos, c = modoCal === "iv-volta" && (cfgIv() || ivBase()), depois = modoCal === "iv-volta" ? c.ida[0] : !modoCal && pernaCal === "volta" ? ui.day : "", ds = Object.keys(P).filter((d) => d > (depois || "")).sort(), dupla = !modoCal && iv(), sel = pernaCal === "volta" ? ui.volta : ui.day;
+  const B = modoCal ? casa : data, V = pernaCal === "volta" ? B.v : B, P = V.precos, c = modoCal === "iv-volta" && (cfgIv() || ivBase()), depois = modoCal === "iv-volta" ? c.ida[0] : !modoCal && pernaCal === "volta" ? ui.day : "", ds = Object.keys(P).filter((d) => d > (depois || "")).sort(), dupla = !modoCal && iv(), sel = pernaCal === "volta" ? ui.volta : ui.day;
   CAL.classList.toggle("esc", !!marc);
   $("#cal-h").textContent = modoCal === "so" ? "Dias do aviso" : modoCal ? `Dias da ${pernaCal}` : dupla ? `Escolha a ${pernaCal}` : "Escolha a data";
   $("#cal-a").hidden = $("#cal-l").hidden = !!marc || !ds.length; $("#cal-f").hidden = !marc;
   $("#cal-p").hidden = !dupla;
   if (dupla) pintarEm($("#cal-p"), [["ida", "Ida", ui.day], ["volta", "Volta", ui.volta]].map(([k, nome, d]) => `<button type="button" data-cal-perna="${k}" aria-pressed="${k === pernaCal}">${nome}${d ? `, ${curta(d)}` : ""}</button>`).join(""));
   const curto = (p) => new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 }).format(p);
-  const v = ds.map((d) => P[d]), menor = Math.min(...v), maior = Math.max(...v), viagem = pernaCal === "volta" ? [] : diasPadrao();
+  const v = ds.map((d) => P[d]), menor = Math.min(...v), maior = Math.max(...v), viagem = pernaCal === "volta" ? [] : diasPadrao(B);
   $("#cal-v").hidden = !viagem.length;
-  $("#cal-s").textContent = marc ? `Toque nos dias que servem · total para ${pessoas()}` : `Voo direto, total para ${pessoas()}, em reais${ui.tar ? ". Preço sem mala grande" : ""}`;
+  $("#cal-s").textContent = marc ? `Toque nos dias que servem · total para ${pessoas()}` : `${B.lugar ? "Com ou sem parada" : "Voo direto"}, total para ${pessoas()}, em reais${ui.tar ? ". Preço sem mala grande" : ""}`;
   const atalho = (p, c, t) => {
     const l = ds.filter((d) => P[d] === p), m = MES[dObj(l[0]).getMonth()], mm = l.filter((d) => d.slice(0, 7) === l[0].slice(0, 7)).map((d) => dObj(d).getDate());
     const quais = mm.length > 5 ? `${mm.length} dias de ${m}` : `${mm.length > 1 ? mm.slice(0, -1).join(", ") + " e " : ""}${mm[mm.length - 1]} ${m}`;
     return `<button type="button" class="${c}" data-cal-ir="${l[0]}|${p}"><span>${t}</span><b>${money(p)}</b><small>${quais}</small></button>`;
   };
-  const verm = new Set(pernaCal === "volta" ? [] : alertas().ap.filter((a) => !a.duvida).map((a) => a.data));   // só o alerta é vermelho no app
+  const verm = new Set(pernaCal === "volta" || B !== casa ? [] : alertas().ap.filter((a) => !a.duvida).map((a) => a.data));   // só o alerta é vermelho no app
   $("#cal-a").innerHTML = !ds.length ? "" : atalho(menor, "g", "Mais barato") + atalho(maior, "r", "Mais caro");
   const meses = [], a = dObj(depois || ds[0]), z = dObj(ds[ds.length - 1] || depois);
   for (let t = new Date(a.getFullYear(), a.getMonth(), 1, 12); t <= z; t = new Date(t.getFullYear(), t.getMonth() + 1, 1, 12)) meses.push(t);
@@ -960,14 +1092,14 @@ function pintarCal() {
     let c = "";
     for (let i = i0; i <= n; i++) {
       const d = isoDe(new Date(y, m, i, 12)), p = d > (depois || "") ? P[d] : 0, cor = !marc && verm.has(d) ? "al" : V.cor[d] || "", on = marc ? marc.has(d) : d === sel, meio = !marc && !!depois && d >= depois && sel && d <= sel ? (d === depois ? " ini" : d === sel ? " fim" : " entre") : "", pos = i === i0 ? ` style="grid-column:${new Date(y, m, i, 12).getDay() + 1}"` : "";
-      c += p || (on && marc) ? `<button type="button" class="cd ${cor}${viagem.includes(d) ? " v" : ""}${on ? " on" : ""}${meio}" data-cal="${d}"${pos}${marc ? ` aria-pressed="${on}"` : on ? ` aria-current="date"` : ""} aria-label="${dLong(d)}, ${p ? money(p) : "sem voo direto"}${cor === "g" ? ", entre os mais baratos do mês" : cor === "r" ? ", entre os mais caros do mês" : ""}${viagem.includes(d) ? ", dia da viagem" : ""}"><b>${i}</b><small>${p ? curto(p) : "—"}</small></button>`
+      c += p || (on && marc) ? `<button type="button" class="cd ${cor}${viagem.includes(d) ? " v" : ""}${on ? " on" : ""}${meio}" data-cal="${d}"${pos}${marc ? ` aria-pressed="${on}"` : on ? ` aria-current="date"` : ""} aria-label="${dLong(d)}, ${p ? money(p) : B.lugar ? "sem preço" : "sem voo direto"}${cor === "g" ? ", entre os mais baratos do mês" : cor === "r" ? ", entre os mais caros do mês" : ""}${viagem.includes(d) ? ", dia da viagem" : ""}"><b>${i}</b><small>${p ? curto(p) : "—"}</small></button>`
              : `<span class="cd off${meio}"${pos}><b>${i}</b>${meio === " ini" ? "<small>ida</small>" : ""}</span>`;
     }
     return `<section aria-label="${nome} de ${y}"><h3>${nome} ${y}${pm.length ? `<small>desde ${money(Math.min(...pm))}</small>` : ""}</h3>
       <div class="cal-g"><i aria-hidden="true">D</i><i aria-hidden="true">S</i><i aria-hidden="true">T</i><i aria-hidden="true">Q</i><i aria-hidden="true">Q</i><i aria-hidden="true">S</i><i aria-hidden="true">S</i>${c}</div></section>`;
   }).join("");
-  const n = npax(), bse = raw.viagens.find((t) => t.id === data.id)?.adultos || n;
-  $("#cal-q").textContent = `Preços vistos ${vistoEm(V.calendario?.em || data.atualizado_em)}${n !== bse ? `, estimados para ${pessoas()}` : ""}. Podem mudar até a compra.`;
+  const n = npax(), bse = B.adultos || n;
+  $("#cal-q").textContent = `Preços vistos ${vistoEm(V.calendario?.em || B.atualizado_em)}${n !== bse ? `, estimados para ${pessoas()}` : ""}. Podem mudar até a compra.`;
   if (marc) { $("#cal-q2").textContent = `${viagem.length ? `${listaDias(viagem)}: preço visto a cada 5 a 10 minutos. Outros dias: ` : "Preço visto "}cerca de 1 vez por hora.`; contarDias(); }
 }
 function focarCal() {
@@ -995,7 +1127,7 @@ $("#cal-ok").addEventListener("click", () => {
   if (modoCal === "so") guardarDias(l);
   else {
     const c = cfgIv() || ivBase(); c.on = true; c[pernaCal] = l.slice(0, 100);
-    if (pernaCal === "ida") { c.volta = c.volta.filter((d) => d > l[0]); const v = !c.volta.length && melhorVolta(l[0]); if (v) c.volta = [v]; }
+    if (pernaCal === "ida") { c.volta = c.volta.filter((d) => d > l[0]); const v = !c.volta.length && melhorVolta(l[0], casa); if (v) c.volta = [v]; }
     guardarIv(c);
   }
   fecharDlg(CAL); avisos(true, true); renderAlerts(); renderDays(); avisosMudaram();
@@ -1059,7 +1191,7 @@ document.addEventListener("click", (ev) => {
   if (b.dataset.tipo) { mudarTipo(b.dataset.tipo); return; }
   if (b.dataset.leg) { mudarPerna(b.dataset.leg); return; }
   if (b.dataset.perna) { mudarPerna(b.dataset.perna, true); return; }
-  if (b.dataset.par) { const [dia, volta] = b.dataset.par.split("|"); $("#toast").hidden = true; irDia({ dia, volta }); return; }
+  if (b.dataset.par) { const [dia, volta] = b.dataset.par.split("|"); $("#toast").hidden = true; irDia({ dia, volta, aqui: "aqui" in b.dataset }); return; }
   if (b.dataset.so) { $("#toast").hidden = true; irDia({ dia: b.dataset.so.split("|")[0] }); return; }
   if ("avisarIv" in b.dataset) { avisarPar(); return; }
   if ("mandarPar" in b.dataset) { mandarVoo(ui.zapPar); return; }
@@ -1071,10 +1203,11 @@ document.addEventListener("click", (ev) => {
   if (b.dataset.avCal) { abrirCal(b.dataset.avCal); return; }
   if ("sino" in b.dataset || b.dataset.avDia) { abrirSino(b.dataset.avDia); return; }
   if (b.id === "c-quem") { renderQuem(); abrirDlg($("#quem")); $("#quem").focus(); return; }
-  if (b.id === "c-onde") { abrirDlg($("#onde")); return; }
+  if (b.id === "c-onde" || "onde" in b.dataset) { abrirOnde(); return; }
+  if (b.dataset.lugar) { escolherLugar(b.dataset.lugar); return; }
+  if ("pedir" in b.dataset) { b.disabled = true; pedirLugar(data.lugar, "", "", true).then(() => { $("#melhor")._h = null; renderAlerts(); }); return; }
   if (b.id === "b-filtros") { abrirDlg($("#filtros")); return; }
   if (b.id === "b-direto") { ui.direct = !ui.direct; filtrou(); return; }
-  if (b.dataset.trip) { setTrip(b.dataset.trip); return; }
   if (b.dataset.anda) { const E = $("#days"); E.scrollBy({ left: +b.dataset.anda * (E.clientWidth + 6), behavior: smooth() }); return; }
   if (b.dataset.grupo) {   // abre o grupo já no dia mais barato dele
     const g = grupos().find((x) => x.id === b.dataset.grupo); if (!g) return;
@@ -1113,6 +1246,22 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) { li
 addEventListener("focus", () => refresh());
 addEventListener("online", () => refresh());
 addEventListener("scroll", () => $(".topo").classList.toggle("scrolled", scrollY > 8), { passive: true });
+
+/* ---------- Voltou do site da companhia ----------
+   Às vezes o site dela não abre. Quando a pessoa volta para o app, o mesmo voo no Google fica a um toque. */
+let saiu = null;
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("a[data-gf]"); if (a) saiu = { loja: a.dataset.loja, gf: a.dataset.gf, t: Date.now() };
+  if (e.target.closest("#abriu a, #abriu button")) $("#abriu").hidden = true;
+});
+function voltou() {
+  if (document.hidden || !saiu || Date.now() - saiu.t < 2000) return;
+  const { loja, gf, t } = saiu, E = $("#abriu"), D = $$("dialog").filter(aberto).pop(), pe = D && $(".painel-pe", D); saiu = null; if (Date.now() - t > 18e5) return;
+  E.innerHTML = `<p>O site da <b>${esc(loja)}</b> não abriu?</p><a class="botao" href="${esc(gf)}" target="_blank" rel="noopener">Ver no Google</a><button type="button" class="botao-icone" aria-label="Fechar">${icon("x")}</button>`;
+  if (pe) pe.before(E); else document.body.append(E);
+  E.hidden = false; clearTimeout(voltou.t); voltou.t = setTimeout(() => (E.hidden = true), 30000);
+}
+document.addEventListener("visibilitychange", voltou); addEventListener("focus", voltou);
 
 /* ---------- Cor do app: branco, preto ou igual ao aparelho ---------- */
 /* a primeira pintura é feita no <head>; aqui ficam os botões e a troca */
@@ -1180,13 +1329,13 @@ async function salvarAviso() {
 /* os dois avisos, um cartão para cada: quais dias, até quanto e quanto falta */
 function cartoesAviso() {
   if (!data) return "";
-  const n = npax(), l = diasAviso(), c = temVolta() ? cfgIv() || ivBase() : null, par = c && menorPar(c.ida, c.volta), um = Math.min(...l.map((d) => menorDe(d, data) ?? Infinity)) / n;
+  const n = npax(), l = diasAviso(), c = temVolta(casa) ? cfgIv() || ivBase() : null, par = c && menorPar(c.ida, c.volta, casa), um = Math.min(...l.map((d) => menorDe(d, casa) ?? Infinity)) / n;
   const dias = (modo, nome, l) => `<button type="button" class="av-dias" data-av-cal="${modo}"><span class="cal-t"><small>${nome}</small><b>${l.length ? listaDias(l) : "Escolha os dias"}</b></span><span class="av-m">Mudar</span></button>`;
-  const falta = (p, max) => (!isFinite(p) ? "Nenhum preço nesses dias agora." : `Menor ${velho() ? "visto" : "agora"}: ${money(Math.round(p))}. ${Math.round(p) > max ? `Falta baixar ${money(Math.round(p) - max)}.` : "Já chegou no seu preço."}`);
+  const falta = (p, max) => (!isFinite(p) ? "Nenhum preço nesses dias agora." : `Menor ${velho(casa) ? "visto" : "agora"}: ${money(Math.round(p))}. ${Math.round(p) > max ? `Falta baixar ${money(Math.round(p) - max)}.` : "Já chegou no seu preço."}`);
   const lim = (id, v, a, b, p) => `<label class="lim"><span>Avise quando chegar a <b id="${id}-v">${money(v)}</b> por pessoa</span><input id="${id}" type="range" min="${a}" max="${b}" step="50" value="${v}" data-agora="${isFinite(p) ? Math.round(p) : ""}"><small id="${id}-s">${falta(p, v)}</small></label>`;
   cartoesAviso.falta = falta;
   const cartao = (k, nome, txt, on, corpo) => `<section class="av-cartao${on ? " on" : ""}"><label class="chave"><span class="chave-texto"><strong>${nome}</strong><span class="apoio">${txt}</span></span><input type="checkbox" role="switch" data-av="${k}"${on ? " checked" : ""}></label>${on ? corpo : ""}</section>`;
-  return cartao("so", "Só ida", `De ${esc(data.rota.de_nome)} para ${esc(cidade(data.rota.para_nome))}`, soOn(), dias("so", "Dias da ida", l) + lim("lim", limite(), LMIN, LMAX, um))
+  return cartao("so", "Só ida", `De ${esc(casa.rota.de_nome)} para ${esc(cidade(casa.rota.para_nome))}`, soOn(), dias("so", "Dias da ida", l) + lim("lim", limite(), LMIN, LMAX, um))
     + (c ? cartao("iv", "Ida e volta", "A soma dos dois voos", c.on, dias("iv-ida", "Dias da ida", c.ida) + dias("iv-volta", "Dias da volta", c.volta) + lim("lim-iv", c.max, IMIN, IMAX, par ? par.total / n : Infinity)) : "");
 }
 const ate = (p, ms) => Promise.race([p, new Promise((_, n) => setTimeout(() => n(new Error("demorou")), ms))]);
@@ -1361,7 +1510,7 @@ $("#help").addEventListener("click", () => guia(true));
 const PASSOS = [
   ["#tipo", "Ida e volta ou só ida", "Escolha aqui. No ida e volta, o app soma os dois voos e mostra o total."],
   ["#melhor .melhor", "O preço de hoje", "O total do grupo, com o botão para comprar. Se ficar vermelho, chegou no seu preço."],
-  [".busca", "Sua viagem", "Datas, pessoas e mala. Mudou aqui, todos os preços mudam juntos."],
+  [".busca", "Sua viagem", "Para onde, datas, pessoas e mala. Mudou aqui, todos os preços mudam juntos."],
   ["#quando", "O preço de cada dia", "Toque em um dia para ver os voos dele. O mais barato vem marcado em verde."],
   ["#bell", "Ligue os avisos", "Escolha os dias e até quanto quer pagar. Chegou no preço, vem o alerta vermelho, mesmo com o app fechado."],
 ];
@@ -1470,8 +1619,8 @@ function paxOut() {
 }
 /* Globo de pontos: na entrada e no alto do app. Desenha só quando algo muda. */
 const LUGARES = { JPA: { id: "JPA", lat: -7.15, lon: -34.95 }, GIG: { id: "GIG", lat: -22.81, lon: -43.25 } };
-let cena = null, cenaApp = null;
-const nomeLugar = (id) => (id === "JPA" ? "João Pessoa" : "Rio");
+let cena = null, cenaApp = null, cenaPara = null;
+const nomeLugar = (id) => (id === "JPA" ? "João Pessoa" : id === "GIG" ? "Rio" : LUGARES[id]?.nome || id);
 const montarGlobo = (c) => { try { return Globo.montar(c, { lugares: LUGARES, destinos: [], nome: nomeLugar, aoEscolher: null }); } catch { return null; } };
 function globo() {
   if (cena || aberto(DV) || $("#gate").hidden) return;
@@ -1479,8 +1628,12 @@ function globo() {
 }
 function semGlobo() { cena?.parar(); cena = null; }
 function globoRota() {
-  if (!cenaApp) try { cenaApp = Globo.horizonte($("#globo"), { lugares: LUGARES, de: "JPA", para: "GIG", nome: nomeLugar }); } catch { return; }
-  cenaApp.rota({ dupla: iv(), inverso: !!data?.de?.length && data.de[0] !== "JPA" });
+  if (!data && /^x-/.test(LS.getItem(TRIP) || "")) return;   // os preços ainda não chegaram: espera para já desenhar o lugar certo
+  const c = data?.lugar, m = c && (meusLugares().find((x) => x.c === c && x.la != null) || mundo?.find((x) => x.a[0] === c));
+  if (c && !m) { if (!mundo) carregarMundo().then(() => { if (mundo && data?.lugar === c) globoRota(); }); return; }
+  if (m) LUGARES[c] = { id: c, lat: m.la, lon: m.lo, nome: data.rota.para_nome };
+  if (!cenaApp) try { cenaApp = Globo.horizonte($("#globo"), { lugares: LUGARES, de: "JPA", para: c || "GIG", nome: nomeLugar }); } catch { return; }
+  cenaApp.rota({ dupla: iv(), inverso: !!data?.de?.length && data.de[0] !== "JPA", para: c || "GIG" }); cenaPara = c || "GIG";
 }
 function enter() {
   fecharReg(); $("#app").hidden = false;

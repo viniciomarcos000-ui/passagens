@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Passagens</title>
-<meta name="description" content="Preço das passagens João Pessoa e Rio, só ida ou ida e volta: os dias mais baratos no calendário e um aviso quando fica barato.">
+<meta name="description" content="Passagens de João Pessoa para qualquer lugar do mundo, só ida ou ida e volta: os dias mais baratos no calendário e, para o Rio, um aviso quando fica barato.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Passagens">
-<meta property="og:description" content="Ida e volta ou só ida entre João Pessoa e Rio: os dias mais baratos, com aviso quando o preço cai.">
+<meta property="og:description" content="De João Pessoa para qualquer lugar do mundo: os dias mais baratos, ida e volta ou só ida.">
 <meta property="og:image" content="https://viniciomarcos000-ui.github.io/passagens/icon-512.png">
 <meta property="og:image:alt" content="Avião branco em fundo azul">
 <meta name="twitter:card" content="summary">
@@ -25,7 +25,7 @@
 <script>/* cor escolhida, antes de desenhar a tela, para não piscar */
 (() => { let c = null; try { c = localStorage.getItem("passagens.cor"); } catch {}
   document.documentElement.dataset.cor = c === "preto" || c === "branco" ? c : matchMedia("(prefers-color-scheme: dark)").matches ? "preto" : "branco"; })();</script>
-<link rel="stylesheet" href="style.css?v=31">
+<link rel="stylesheet" href="style.css?v=32">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -55,6 +55,7 @@
   <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-filtro" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></g></symbol>
   <symbol id="i-pessoas" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M15.5 4.800a3.5 3.5 0 0 1 0 6.400M18 14.600c2.1.9 3.5 2.8 3.5 5.4"/></g></symbol>
+  <symbol id="i-lupa" viewBox="0 0 24 24"><path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.300 15.300 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
   <symbol id="i-certo" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.500L19 7.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
 
@@ -64,7 +65,7 @@
   <div class="gate-globo" aria-hidden="true"><canvas id="globe" class="globo"></canvas></div>
   <form id="login" class="gate-card" autocomplete="on" novalidate>
     <h1>Passagens</h1>
-    <p class="gate-s">Ida e volta ou só ida entre João Pessoa e Rio, com aviso quando ficar barato.</p>
+    <p class="gate-s">De João Pessoa para qualquer lugar do mundo, ida e volta ou só ida.</p>
     <label class="fld"><span>Login</span><input id="l-user" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" required></label>
     <label class="fld"><span>Senha</span><input id="l-pass" name="password" type="password" autocomplete="current-password" enterkeyhint="go" required></label>
     <p id="l-err" class="gate-err" role="alert" hidden>Login ou senha incorretos.</p>
@@ -90,6 +91,7 @@
   </form>
 </div>
 <div id="toast" class="toast" role="alert" hidden></div>
+<div id="abriu" class="abriu" role="status" hidden></div>
 
 <!-- Vídeo de boas-vindas: abre sozinho na primeira visita e volta pelo botão "?" -->
 <dialog id="video" class="vid" tabindex="-1" aria-label="Vídeo: como ficar de olho nas passagens">
@@ -101,7 +103,7 @@
       <button id="v-x" class="vbtn" type="button">Pular</button>
     </div>
     <div class="vid-q">
-      <video id="v" playsinline preload="none" poster="video-capa.jpg?v=31"></video>
+      <video id="v" playsinline preload="none" poster="video-capa.jpg?v=32"></video>
       <button id="v-prev" class="vid-z l" type="button" aria-label="Voltar uma parte"></button>
       <button id="v-pp" class="vid-z c" type="button" aria-label="Pausar ou continuar"></button>
       <button id="v-next" class="vid-z r" type="button" aria-label="Próxima parte"></button>
@@ -154,7 +156,8 @@
 <dialog id="onde" class="folha" tabindex="-1" aria-labelledby="onde-h">
   <div class="painel">
     <div class="painel-topo"><h2 id="onde-h">Para onde?</h2><button type="button" class="botao-icone" data-fechar aria-label="Fechar"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
-    <div class="painel-corpo"><div id="trips" class="cidades"></div><div class="bloco" style="margin-block-start:20px"><h3>Chegar em qual aeroporto do Rio?</h3><div class="chips" role="group" aria-label="Aeroporto de chegada"><button type="button" class="chip" data-aero="" aria-pressed="true">Tanto faz</button><button type="button" class="chip" data-aero="GIG" aria-pressed="false">Galeão</button><button type="button" class="chip" data-aero="SDU" aria-pressed="false">Santos Dumont</button></div></div></div>
+    <label class="procura"><svg class="ic" aria-hidden="true"><use href="#i-lupa"/></svg><span class="so-leitor">Buscar cidade, país ou aeroporto</span><input id="onde-q" type="search" class="entrada" placeholder="Cidade, país ou aeroporto" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-controls="trips"></label>
+    <div class="painel-corpo"><div id="trips" class="cidades"></div><div class="bloco" id="onde-rio" style="margin-block-start:20px"><h3>Chegar em qual aeroporto do Rio?</h3><div class="chips" role="group" aria-label="Aeroporto de chegada"><button type="button" class="chip" data-aero="" aria-pressed="true">Tanto faz</button><button type="button" class="chip" data-aero="GIG" aria-pressed="false">Galeão</button><button type="button" class="chip" data-aero="SDU" aria-pressed="false">Santos Dumont</button></div></div></div>
     <div class="painel-pe"><button type="button" class="botao principal" data-fechar>Pronto</button></div>
   </div>
 </dialog>
@@ -164,7 +167,7 @@
     <div class="painel-corpo">
       <label class="chave"><span class="chave-texto"><strong>Só voo direto</strong><span class="apoio">Esconde os voos com parada</span></span><input id="f-direct" type="checkbox" role="switch"></label>
       <div class="bloco" style="margin-block-start:20px"><h3>Horário de saída</h3><div class="chips" role="group" aria-label="Horário de saída"><button type="button" class="chip" data-per="" aria-pressed="true">Qualquer</button><button type="button" class="chip" data-per="manha" aria-pressed="false">Manhã</button><button type="button" class="chip" data-per="tarde" aria-pressed="false">Tarde</button><button type="button" class="chip" data-per="noite" aria-pressed="false">Noite</button><button type="button" class="chip" data-per="madrugada" aria-pressed="false">Madrugada</button></div></div>
-      <div class="bloco"><h3>Aeroporto no Rio</h3><div class="chips" role="group" aria-label="Aeroporto no Rio"><button type="button" class="chip" data-aero="" aria-pressed="true">Tanto faz</button><button type="button" class="chip" data-aero="GIG" aria-pressed="false">Galeão</button><button type="button" class="chip" data-aero="SDU" aria-pressed="false">Santos Dumont</button></div></div>
+      <div class="bloco" id="f-rio"><h3>Aeroporto no Rio</h3><div class="chips" role="group" aria-label="Aeroporto no Rio"><button type="button" class="chip" data-aero="" aria-pressed="true">Tanto faz</button><button type="button" class="chip" data-aero="GIG" aria-pressed="false">Galeão</button><button type="button" class="chip" data-aero="SDU" aria-pressed="false">Santos Dumont</button></div></div>
     </div>
     <div class="painel-pe"><button type="button" class="botao" id="clear">Limpar</button><button type="button" class="botao principal" data-fechar id="f-ver">Ver voos</button></div>
   </div>
@@ -224,10 +227,10 @@
         <button id="ver-tour" type="button"><svg class="ic" aria-hidden="true"><use href="#i-dedo"/></svg><span><b>Passeio</b><small>botão por botão</small></span></button>
       </div>
       <ol class="steps">
-        <li><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg><p><b>A gente pesquisa por você.</b> Várias vezes por hora, o dia todo, só nas companhias aéreas: Gol, LATAM e Azul.</p></li>
-        <li><svg class="ic" aria-hidden="true"><use href="#i-cal"/></svg><p><b>Escolha ida e volta ou só ida.</b> Depois a data, as pessoas e a mala. O dia mais barato vem marcado em verde.</p></li>
+        <li><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg><p><b>A gente pesquisa por você.</b> O Rio, várias vezes por hora. Os outros lugares que você escolher, a cada 6 horas. Só companhia aérea, nada de agência.</p></li>
+        <li><svg class="ic" aria-hidden="true"><use href="#i-cal"/></svg><p><b>Escolha para onde, ida e volta ou só ida.</b> Depois a data, as pessoas e a mala. O dia mais barato vem marcado em verde.</p></li>
         <li><svg class="ic" aria-hidden="true"><use href="#i-ext"/></svg><p><b>A compra é no site da companhia.</b> Este app não vende nada: toque em “Comprar” e pague lá. Na ida e volta são duas compras, uma para cada voo.</p></li>
-        <li><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg><p><b>Alerta vermelho.</b> Aparece quando a passagem chega no seu preço. Toque no sino, ligue em cada aparelho e use “Testar aviso” para ouvir o som.</p></li>
+        <li><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg><p><b>Alerta vermelho.</b> Aparece quando a passagem para o Rio chega no seu preço. Toque no sino, ligue em cada aparelho e use “Testar aviso” para ouvir o som.</p></li>
       </ol>
       <h3 class="cores-h" id="cores-h">Cor do app</h3>
       <div id="cores" class="segmento" role="group" aria-labelledby="cores-h"><button type="button" data-cor-app="branco">Branco</button><button type="button" data-cor-app="preto">Preto</button><button type="button" data-cor-app="auto">Automático</button></div>
@@ -297,7 +300,7 @@
     </section>
   </main>
 </div>
-<script src="globo.js?v=31"></script>
-<script src="app.js?v=31"></script>
+<script src="globo.js?v=32"></script>
+<script src="app.js?v=32"></script>
 </body>
 </html>
