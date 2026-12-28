@@ -42,7 +42,7 @@
 
   function montar(canvas, op) {
     const ctx = canvas.getContext('2d'), lugares = op.lugares, terra = carregar();
-    const calmo = matchMedia('(prefers-reduced-motion: reduce)'), escuro = matchMedia('(prefers-color-scheme: dark)');
+    const calmo = matchMedia('(prefers-reduced-motion: reduce)');
     let L = 0, A = 0, R = 0, cor = {}, foco = 0;
     let vista = { lat: 5, lon: -95 }, alvo = null, rota = [], avanco = 1, quadro = 0, anim = null;
     let sobre = null, arrasto = null, volta = 0;
@@ -214,7 +214,7 @@
     const redesenhar = () => { ler(); if (rota.length) { alvo = mirar(rota); if (!anim) vista = { lat: alvo.lat, lon: alvo.lon }; } if (!anim) desenhar(); };
     const obs = typeof ResizeObserver === 'function' ? new ResizeObserver(redesenhar) : null;
     if (obs) obs.observe(canvas); else addEventListener('resize', redesenhar);
-    escuro.addEventListener('change', redesenhar);
+    document.addEventListener('corapp', redesenhar);   // trocou entre branco e preto
     ler();
     return {
       rota(ids, semMovimento) {
@@ -229,7 +229,7 @@
       parar() {
         cancelAnimationFrame(quadro); quadro = 0; anim = null; clearTimeout(volta);
         if (obs) obs.disconnect(); else removeEventListener('resize', redesenhar);
-        escuro.removeEventListener('change', redesenhar);
+        document.removeEventListener('corapp', redesenhar);
         for (const n in eventos) canvas.removeEventListener(n, eventos[n]);
       }
     };

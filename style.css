@@ -1,9 +1,9 @@
-/* Passagens v28: visual completo. Todas as variáveis começam com --p-.
+/* Passagens v29: visual completo. Todas as variáveis começam com --p-.
    Azul = ação. Verde = economia ou dia barato. Vermelho cheio = alerta vermelho. Tinta (preto/branco) = escolhido. */
 
 /* ---------- 1. Variáveis ---------- */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --p-fundo: #f5f5f7;
   --p-superficie: #ffffff;
   --p-campo: #f0f0f3;
@@ -53,34 +53,34 @@
   --p-suave: cubic-bezier(.16, 1, .3, 1);
   --p-fonte: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, "Segoe UI", Roboto, sans-serif;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --p-fundo: #000000;
-    --p-superficie: #1c1c1e;
-    --p-campo: #2c2c2e;
-    --p-campo-forte: #3a3a3c;
-    --p-texto: #f5f5f7;
-    --p-texto-2: #a5a5ab;
-    --p-linha: #323235;
-    --p-contorno: #85858b;
-    --p-acao-forte: #0a7cf0;
-    --p-link: #4da6ff;
-    --p-link-fundo: #12304f;
-    --p-verde: #30d158;
-    --p-verde-fundo: #16331e;
-    --p-erro: #ff8a80;
-    --p-erro-fundo: #3b1c1a;
-    --p-tinta: #f5f5f7;
-    --p-tinta-texto: #1d1d1f;
-    --p-barra: #636368;
-    --p-capsula: #414145;
-    --p-veu: rgb(0 0 0 / .62);
-    --p-sombra: none;
-    --p-sombra-alta: 0 0 0 1px #3a3a3c, 0 24px 64px rgb(0 0 0 / .7);
-    --p-globo-ponto: #6c6c74;
-    --p-globo-rota: #4da6ff;
-    --p-globo-texto: #f5f5f7;
-  }
+/* Preto: o <head> e o app.js marcam <html data-cor="preto"> (escolha da pessoa ou cor do aparelho) */
+:root[data-cor="preto"] {
+  color-scheme: dark;
+  --p-fundo: #000000;
+  --p-superficie: #1c1c1e;
+  --p-campo: #2c2c2e;
+  --p-campo-forte: #3a3a3c;
+  --p-texto: #f5f5f7;
+  --p-texto-2: #a5a5ab;
+  --p-linha: #323235;
+  --p-contorno: #85858b;
+  --p-acao-forte: #0a7cf0;
+  --p-link: #4da6ff;
+  --p-link-fundo: #12304f;
+  --p-verde: #30d158;
+  --p-verde-fundo: #16331e;
+  --p-erro: #ff8a80;
+  --p-erro-fundo: #3b1c1a;
+  --p-tinta: #f5f5f7;
+  --p-tinta-texto: #1d1d1f;
+  --p-barra: #636368;
+  --p-capsula: #414145;
+  --p-veu: rgb(0 0 0 / .62);
+  --p-sombra: none;
+  --p-sombra-alta: 0 0 0 1px #3a3a3c, 0 24px 64px rgb(0 0 0 / .7);
+  --p-globo-ponto: #6c6c74;
+  --p-globo-rota: #4da6ff;
+  --p-globo-texto: #f5f5f7;
 }
 @media (max-width: 359px) { :root { --p-margem: 12px; } }
 
@@ -147,9 +147,7 @@ input { caret-color: var(--p-acao); }
 .segmento { display: flex; gap: 2px; padding: 3px; border-radius: 13px; background: var(--p-campo); }
 .segmento > button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 6px 8px; border-radius: 10px; font-size: .9375rem; font-weight: 500; line-height: 1.2; text-align: center; }
 .segmento > button[aria-pressed="true"], .segmento > button[aria-selected="true"] { background: var(--p-superficie); box-shadow: 0 1px 4px rgb(0 0 0 / .14); font-weight: 600; }
-@media (prefers-color-scheme: dark) {
-  .segmento > button[aria-pressed="true"], .segmento > button[aria-selected="true"] { background: #636366; }
-}
+[data-cor="preto"] .segmento > :is([aria-pressed="true"], [aria-selected="true"]) { background: #636366; }
 
 .seletor { position: relative; display: inline-flex; align-items: center; gap: 6px; min-width: 0; min-height: 44px; border-radius: var(--p-raio-m); background: var(--p-campo); font-size: .9375rem; }
 .seletor > .ico { position: absolute; inset-inline-start: 11px; width: 18px; height: 18px; pointer-events: none; }
@@ -453,7 +451,7 @@ dialog.velho{display:block;position:fixed;z-index:30} dialog.vid.velho{top:0;lef
   --orange: #8a4b00; --orange-bg: #fdf0df; --blue-bg: var(--p-link-fundo); --shadow: var(--p-sombra); --r: var(--p-raio);
   --pl: max(var(--p-margem), env(safe-area-inset-left)); --pr: max(var(--p-margem), env(safe-area-inset-right));
 }
-@media (prefers-color-scheme: dark) { :root { --orange: #ffb454; --orange-bg: #3a2a12; } }
+:root[data-cor="preto"] { --orange: #ffb454; --orange-bg: #3a2a12; }
 * { -webkit-tap-highlight-color: transparent; }
 html { scroll-padding-block-start: 72px; letter-spacing: -.01em; }
 body { min-height: 100vh; min-height: 100dvh; font-variant-numeric: tabular-nums; }
@@ -479,11 +477,15 @@ a.botao, a.btn { text-decoration: none; }
 .topo.scrolled { box-shadow: 0 1px 0 var(--p-linha); }
 .topo-dentro { padding-inline: var(--pl) max(calc(var(--p-margem) - 8px), env(safe-area-inset-right)); min-height: 56px; }
 .nome-app { min-width: 0; line-height: 1.15; }
+#updated { overflow: hidden; text-overflow: ellipsis; }
 .nome-app h1 { font-size: 1.25rem; font-weight: 700; letter-spacing: -.025em; }
 .status { display: flex; align-items: center; gap: 6px; color: var(--p-texto-2); font-size: .8125rem; white-space: nowrap; }
 .live { width: 7px; height: 7px; border-radius: 50%; background: var(--p-verde); }
 .status.parou .live { background: var(--p-contorno); }
 .topo-botao { color: var(--p-texto); }
+.troca-t { display: none; }
+.gate > .troca-cor { position: absolute; inset: max(8px, env(safe-area-inset-top)) var(--pr) auto auto; z-index: 2; }
+.cores-h { margin-block: 20px 8px; font-size: 1rem; } .cores-s { margin-block-start: 6px; color: var(--p-texto-2); font-size: .8125rem; }
 #bell { position: relative; }
 #bell.on::after { content: ""; position: absolute; inset: 9px 10px auto auto; width: 9px; height: 9px; border-radius: 50%; background: var(--p-verde); box-shadow: 0 0 0 2px var(--p-fundo); }
 #me .bola { --p-bola: 32px; }
@@ -733,7 +735,7 @@ dialog { color: inherit; }
 @media (min-width: 700px) {
   :root { --p-margem: 24px; }
   .topo-dentro { min-height: 64px; }
-  .topo-botao { padding-inline: 12px; }
+  .topo-botao { padding-inline: 12px; } .troca-t { display: inline; }
   .abertura { grid-template-columns: minmax(0, 1fr) 300px; align-items: center; column-gap: 24px; }
   .globo-lugar { grid-area: 1 / 2; height: 236px; }
   .globo { inset: 0 auto auto 0; width: 300px; height: 300px; transform: none; --p-globo-foco: 22; }
@@ -785,7 +787,8 @@ dialog { color: inherit; }
   .chamada h2 { font-size: 1.5rem; }
   .sugestao { padding-inline: 9px 4px; } .sugestao strong { font-size: .9375rem; }
   .voo { padding-inline: 12px; } .voo .total { font-size: 1.375rem; }
-  .topo-botao { padding-inline: 4px; }
+  .topo-botao { padding-inline: 4px; } .topo-dentro { gap: 4px; } .status { gap: 4px; font-size: .75rem; letter-spacing: -.03em; }
 }
+@media (max-width: 374px) { .topo-acoes { gap: 0; } }
 @media (max-height: 480px) { .topo { position: static; } .globo-lugar { height: 90px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

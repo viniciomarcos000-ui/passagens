@@ -815,7 +815,26 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) { li
 addEventListener("focus", () => refresh());
 addEventListener("online", () => refresh());
 addEventListener("scroll", () => $(".topo").classList.toggle("scrolled", scrollY > 8), { passive: true });
-matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => data && renderChart());
+
+/* ---------- Cor do app: branco, preto ou igual ao aparelho ---------- */
+/* a primeira pintura é feita no <head>; aqui ficam os botões e a troca */
+const COR = "passagens.cor", noite = matchMedia("(prefers-color-scheme: dark)");
+const corApp = () => (/^(branco|preto)$/.test(LS.getItem(COR) || "") ? LS.getItem(COR) : "auto");
+function pintarCor() {
+  const q = corApp(), cor = q !== "auto" ? q : noite.matches ? "preto" : "branco", raiz = document.documentElement, mudou = raiz.dataset.cor !== cor, outra = cor === "preto" ? "branco" : "preto";
+  raiz.dataset.cor = cor;
+  $("#cor-barra").content = cor === "preto" ? "#000000" : "#f5f5f7";
+  $$(".troca-cor").forEach((b) => { b.innerHTML = `${icon(outra === "preto" ? "lua" : "sol")}<span class="troca-t">${outra === "preto" ? "Preto" : "Branco"}</span>`; b.setAttribute("aria-label", `Deixar o app ${outra}`); b.title = `Deixar o app ${outra}`; });
+  $$("[data-cor-app]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.corApp === q));
+  if (mudou) { document.dispatchEvent(new Event("corapp")); if (data) renderChart(); }
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest(".troca-cor, [data-cor-app]"); if (!b) return;
+  LS.setItem(COR, b.dataset.corApp || (document.documentElement.dataset.cor === "preto" ? "branco" : "preto")); pintarCor();
+});
+noite.addEventListener?.("change", pintarCor);
+addEventListener("storage", (e) => { if (e.key === COR) pintarCor(); });
+pintarCor();
 
 /* ---------- Instalação ---------- */
 let deferred = null;
