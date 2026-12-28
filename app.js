@@ -397,7 +397,7 @@ function cartaoEspera() {
     : semEnvio.has(c) ? ["O pedido não saiu", "Confira a internet. O app tenta de novo sozinho.", bot("data-pedir", "Tentar de novo")]
     : velho(casa) ? ["As buscas estão paradas", `Os preços de ${nome} chegam quando elas voltarem.`, ""]
     : min > 20 ? ["Está demorando mais que o normal", `Peça de novo os preços de ${nome}.`, bot("data-pedir", "Pedir de novo")]
-    : [`Buscando os preços de ${nome}`, "Leva uns 5 a 10 minutos. Pode fechar o app: eles ficam guardados aqui.", "", true];
+    : [`Buscando os preços de ${nome}`, "Leva de 5 a 15 minutos. Pode fechar o app: eles ficam guardados aqui.", "", true];
   return `<section class="melhor superficie espera"><div><h2 class="rotulo">${gira ? `<i class="roda" aria-hidden="true"></i>` : ""}João Pessoa para ${nome}</h2><p class="melhor-dia">${h}</p><p class="melhor-voo">${p}</p></div><div class="acoes-2${b ? "" : " so-um"}">${b}<a class="botao" href="${esc(gfLink(dia, data))}" target="_blank" rel="noopener">Ver no Google</a></div></section>`;
 }
 const parVigiado = () => { const c = cfgIv(); return data === casa && ligado() && !!c?.on && c.ida.includes(ui.day) && c.volta.includes(ui.volta); };
@@ -629,7 +629,7 @@ function cartao(v, x, e) {
 /* o pedido dos horários está a caminho? (não saiu, a busca parou ou já passou da hora: melhor mandar para o Google) */
 const vemHorario = (d) => { const c = data.lugar, l = Object.entries(pedidos()).filter(([k]) => k.startsWith(c + "|") && k.includes(d)).map((x) => x[1]); return !semEnvio.has(c) && !velho(casa) && (!l.length || Date.now() - Math.max(...l) < 12e5); };
 function soPreco(x) {
-  if (data.lugar) return `<div class="superficie vazio" style="padding-block:28px">${icon("clock")}<h2>${money(x.p)} para ${pessoas()}</h2><p class="apoio">Menor preço do dia, com ou sem parada, visto ${vistoEm(x.em)}. ${vemHorario(x.data) ? "Os horários chegam aqui em uns 5 a 10 minutos." : "Veja os horários no Google."}</p><a class="botao" href="${esc(gfLink(x.data))}" target="_blank" rel="noopener">Ver os voos no Google</a></div>`;
+  if (data.lugar) return `<div class="superficie vazio" style="padding-block:28px">${icon("clock")}<h2>${money(x.p)} para ${pessoas()}</h2><p class="apoio">Menor preço do dia, com ou sem parada, visto ${vistoEm(x.em)}. ${vemHorario(x.data) ? "Os horários chegam aqui em 5 a 15 minutos." : "Veja os horários no Google."}</p><a class="botao" href="${esc(gfLink(x.data))}" target="_blank" rel="noopener">Ver os voos no Google</a></div>`;
   return `<div class="superficie vazio" style="padding-block:28px">${icon("clock")}<h2>${money(x.p)} para ${pessoas()}</h2><p class="apoio">Voo direto, preço visto ${vistoEm(x.em)}. Veja os horários no site da companhia.</p>
     <div class="lojas">${Object.values(LOJA).map((l) => `<a class="botao" href="${esc(l[1](x.data))}" target="_blank" rel="noopener"${elo({ loja: l, gf: x.link_gf })}>${l[0]}</a>`).join("")}</div><a class="link" href="${esc(x.link_gf)}" target="_blank" rel="noopener">Ver no Google</a>${iv() ? "" : avDia(x.data)}</div>`;
 }
@@ -856,7 +856,7 @@ const REGIAO = { US: "eua|usa|america", GB: "inglaterra|gales|gra bretanha|uk", 
 let mundo = null, abrindo = null;
 function carregarMundo() {
   if (mundo) return Promise.resolve();
-  return (abrindo = abrindo || pedir("lugares.json?v=32").then(({ r, corpo }) => {
+  return (abrindo = abrindo || pedir("lugares.json?v=33").then(({ r, corpo }) => {
     if (!r.ok) throw new Error(r.status);
     mundo = JSON.parse(corpo).map(([n, p, la, lo, a, , ap = ""]) => {
       const pa = pais(p), ps = [limpo(pa), ...(REGIAO[p] || "").split("|"), ...Object.keys(REGIAO).filter((r) => r[2] && REGIAO[r].includes(p))], as = ap.split("|").map(limpo);
