@@ -22,7 +22,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
-<link rel="stylesheet" href="style.css?v=27">
+<link rel="stylesheet" href="style.css?v=28">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -93,7 +93,7 @@
       <button id="v-x" class="vbtn" type="button">Pular</button>
     </div>
     <div class="vid-q">
-      <video id="v" playsinline preload="none" poster="video-capa.jpg?v=27"></video>
+      <video id="v" playsinline preload="none" poster="video-capa.jpg?v=28"></video>
       <button id="v-prev" class="vid-z l" type="button" aria-label="Voltar uma parte"></button>
       <button id="v-pp" class="vid-z c" type="button" aria-label="Pausar ou continuar"></button>
       <button id="v-next" class="vid-z r" type="button" aria-label="Próxima parte"></button>
@@ -171,8 +171,14 @@
 <dialog id="notif" class="folha" tabindex="-1" aria-labelledby="notif-h">
   <div class="painel">
     <div class="painel-topo"><h2 id="notif-h">Avisos de preço</h2><button type="button" class="botao-icone" data-fechar aria-label="Fechar"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
-    <div class="painel-corpo"><p class="av-s">Escolha os dias e até quanto quer pagar. O app te avisa, mesmo fechado.</p>
-      <div id="av-body" aria-live="polite"></div><p id="av-msg" role="status"></p></div>
+    <div class="painel-corpo"><p class="av-s">Escolha os dias e até quanto quer pagar. Ligue em cada celular e computador.</p>
+      <div id="av-body" aria-live="polite"></div><p id="av-msg" role="status"></p>
+      <h3 class="niveis-h">O que cada cor quer dizer</h3>
+      <ul class="niveis">
+        <li class="vermelho"><b>Vermelho: chegou no seu preço</b><span>Fica no alto do app e vira notificação no celular e no computador.</span></li>
+        <li class="verde"><b>Verde: baixou</b><span>Ainda acima do seu limite. Só aparece no app.</span></li>
+        <li class="laranja"><b>Laranja: barato demais</b><span>Também vira notificação, mas pode ser erro: confira antes de pagar.</span></li>
+      </ul></div>
   </div>
 </dialog>
 <dialog id="guide" class="folha" tabindex="-1" aria-labelledby="guide-h">
@@ -184,10 +190,10 @@
         <button id="ver-tour" type="button"><svg class="ic" aria-hidden="true"><use href="#i-dedo"/></svg><span><b>Passeio</b><small>botão por botão</small></span></button>
       </div>
       <ol class="steps">
-        <li><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg><p><b>A gente pesquisa por você.</b> Várias vezes por hora, o dia todo, só em Gol, LATAM, Azul e agências conhecidas.</p></li>
-        <li><svg class="ic" aria-hidden="true"><use href="#i-cal"/></svg><p><b>Toque em um dia.</b> Preço em verde é dia barato. A lista mostra os voos desse dia, com os diretos primeiro.</p></li>
-        <li><svg class="ic" aria-hidden="true"><use href="#i-ext"/></svg><p><b>A compra é no site da empresa.</b> Este app não vende nada: toque no voo, depois em “Ver e comprar”, e pague lá.</p></li>
-        <li><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg><p><b>Preço baixou?</b> Toque no sino e ligue os avisos. O app te chama, mesmo fechado.</p></li>
+        <li><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg><p><b>A gente pesquisa por você.</b> Várias vezes por hora, o dia todo, só nas companhias aéreas: Gol, LATAM e Azul.</p></li>
+        <li><svg class="ic" aria-hidden="true"><use href="#i-cal"/></svg><p><b>Toque em um dia.</b> O mais barato vem marcado em verde. A lista mostra os voos desse dia, com os diretos primeiro.</p></li>
+        <li><svg class="ic" aria-hidden="true"><use href="#i-ext"/></svg><p><b>A compra é no site da companhia.</b> Este app não vende nada: toque no voo, depois em “Comprar”, e pague lá.</p></li>
+        <li><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg><p><b>Alerta vermelho.</b> Aparece quando a passagem chega no seu preço. Ligue no sino, em cada celular e computador.</p></li>
       </ol>
       <div id="inst" class="inst" hidden></div>
       <button id="install" class="botao largo-total" type="button" style="margin-block-start:16px" hidden><svg class="ic" aria-hidden="true"><use href="#i-dl"/></svg>Instalar no celular</button></div>
@@ -212,6 +218,7 @@
   </div>
 
   <main class="pagina">
+    <div id="alarme"></div>
     <section class="abertura" aria-labelledby="h-abre">
       <div class="globo-lugar" aria-hidden="true"><canvas id="globo" class="globo"></canvas></div>
       <div class="chamada"><h2 id="h-abre">Quanto custa levar todo mundo?</h2><p id="menor">Buscando os preços de agora…</p></div>
@@ -225,12 +232,19 @@
 
     <div id="alerts" aria-live="polite"></div>
 
-    <div class="faixa-dias">
-      <button type="button" class="botao-icone nav antes" data-anda="-1" aria-label="Dia anterior"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></button>
+    <section class="quando superficie" id="quando" aria-labelledby="h-quando">
+      <div class="quando-topo">
+        <h2 id="h-quando">Preço por dia</h2>
+        <div id="grupos" class="segmento" role="group" aria-label="Quais dias mostrar" hidden></div>
+        <div id="setas" class="setas" hidden>
+          <button type="button" class="botao-icone antes" data-anda="-1" aria-label="Dias anteriores"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></button>
+          <button type="button" class="botao-icone depois" data-anda="1" aria-label="Próximos dias"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></button>
+        </div>
+      </div>
       <div id="days" class="dias" role="group" aria-label="Preço de cada dia"></div>
-      <button type="button" class="botao-icone nav" data-anda="1" aria-label="Próximo dia"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></button>
-    </div>
-    <p class="dias-nota" id="days-h"></p>
+      <p class="dias-nota" id="days-h"></p>
+    </section>
+    <div id="vigia"></div>
 
     <div class="lado-a-lado">
       <div>
@@ -245,7 +259,6 @@
           <div id="flights" class="voos"><div class="superficie voo" aria-hidden="true"><i class="osso" style="width:46%"></i><i class="osso" style="width:90px"></i><i class="osso" style="width:70%"></i></div><div class="superficie voo" aria-hidden="true"><i class="osso" style="width:46%"></i><i class="osso" style="width:90px"></i><i class="osso" style="width:70%"></i></div><div class="superficie voo" aria-hidden="true"><i class="osso" style="width:46%"></i><i class="osso" style="width:90px"></i><i class="osso" style="width:70%"></i></div></div>
           <p class="pe-lista" id="foot"></p>
         </section>
-        <div id="vigia"></div>
         <details class="superficie fold" id="fold-chart" style="margin-block-start:24px">
           <summary>Como o preço mudou<svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></summary>
           <div class="segmento" role="group" aria-label="Tipo de preço"><button type="button" data-chart="menor" aria-pressed="true">Sem mala grande</button><button type="button" data-chart="menor_malas" aria-pressed="false">Com mala grande</button></div>
@@ -259,7 +272,7 @@
     </div>
   </main>
 </div>
-<script src="globo.js?v=27"></script>
-<script src="app.js?v=27"></script>
+<script src="globo.js?v=28"></script>
+<script src="app.js?v=28"></script>
 </body>
 </html>

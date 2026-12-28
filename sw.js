@@ -1,7 +1,7 @@
 /* Passagens: abre sem internet, atualiza sozinho e recebe os avisos com o app fechado.
    A cada versão nova, troque o número aqui e nos ?v= do index.html. */
-const V = "passagens-v27";
-const CASCA = ["./", "style.css?v=27", "app.js?v=27", "globo.js?v=27", "video-capa.jpg?v=27", "manifest.webmanifest", "icon-192.png", "icon-180.png", "badge-96.png"];
+const V = "passagens-v28";
+const CASCA = ["./", "style.css?v=28", "app.js?v=28", "globo.js?v=28", "video-capa.jpg?v=28", "manifest.webmanifest", "icon-192.png", "icon-180.png", "alerta-192.png", "badge-96.png"];
 
 self.addEventListener("install", (e) => e.waitUntil((async () => {
   const c = await caches.open(V);
@@ -38,10 +38,13 @@ self.addEventListener("fetch", (e) => {
 self.addEventListener("push", (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data && e.data.text() }; }
+  /* alerta vermelho (ou laranja): ícone vermelho, vibração forte, bolinha no ícone do app e fica na tela do computador até a pessoa ver */
+  const forte = d.nivel === "vermelho" || d.nivel === "laranja";
+  if (forte) try { self.navigator.setAppBadge?.(1)?.catch(() => {}); } catch {}
   e.waitUntil(self.registration.showNotification(d.title || "Passagens", {
     body: d.body || "Tem novidade no preço das passagens.",
-    icon: "icon-192.png", badge: "badge-96.png", tag: d.tag || "passagem", renotify: true,
-    vibrate: [200, 100, 200], data: { url: d.url || "./" },
+    icon: forte ? "alerta-192.png" : "icon-192.png", badge: "badge-96.png", tag: d.tag || "passagem", renotify: true, requireInteraction: forte,
+    vibrate: forte ? [400, 150, 400, 150, 400] : [200, 100, 200], data: { url: d.url || "./" },
   }));
 });
 self.addEventListener("notificationclick", (e) => {

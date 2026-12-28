@@ -82,6 +82,22 @@ function useTrip(id) {
 }
 /* A busca é feita para o grupo da viagem (ex.: 4 adultos). Aqui o total vira o do grupo de quem usa o app:
    preço por pessoa × quantidade de pessoas do cadastro. */
+/* Só companhia aérea no app. Preço de agência (de dados antigos guardados no aparelho) cai fora aqui também. */
+const CIAS = /^(gol|latam|azul)\b/i;
+function soCias(c) {
+  (c.dias || []).forEach((x) => {
+    x.voos = (x.voos || []).filter((v) => {
+      v.sites = (v.sites || []).filter((q) => q.cia || CIAS.test(q.site));
+      if (!v.vendedor || v.vendedor_cia || CIAS.test(v.vendedor)) return true;
+      const q = v.sites.sort((a, b) => a.total - b.total)[0];
+      if (!q) return false;
+      v.total = q.total; v.vendedor = q.site; v.vendedor_cia = true; return true;
+    });
+    if (x.voos.length) x.menor = Math.min(...x.voos.map((v) => v.total));
+  });
+  c.eventos = (c.eventos || []).filter((e) => !/, na (?!(gol|latam|azul)\b)/i.test(e.texto || ""));
+  ["alerta_preco", "ofertas"].forEach((k) => (c[k] = (c[k] || []).filter((a) => !/, na (?!(gol|latam|azul)\b)/i.test(a.como || ""))));
+}
 function scaleTrip(t) {
   const n = npax(), b = base(t), k = n / b;
   const c = JSON.parse(JSON.stringify(t)), H = hoje();
@@ -89,6 +105,7 @@ function scaleTrip(t) {
   const sc = (o, keys) => keys.forEach((f) => { if (o && typeof o[f] === "number") o[f] = Math.round(o[f] * k); });
   const scTxt = (str) => String(str ?? "").replace(/R\$\s?(\d{1,3}(?:\.\d{3})*)/g, (m, v) => BRL.format(Math.round(+v.replace(/\./g, "") * k)).replace(/\u00a0/g, " "));
   const gol = (u) => (typeof u === "string" ? u.replace(/ADT=\d+/, "ADT=" + n) : u);
+  soCias(c);
   sc(c, ["alerta_max", "meta"]);
   (c.dias || []).forEach((x) => {
     sc(x, ["menor", "variacao", "minimo_hist", "maximo_hist", "menor_malas", "menor_direto"]);
@@ -131,8 +148,8 @@ function scaleTrip(t) {
 }
 /* todos os dias que o app conhece, em ordem */
 const ordem = (t = data) => [...new Set([...(t?.dias || []).map((x) => x.data), ...Object.keys(t?.cal || {})])].sort();
-/* Verde = mais baratos do mês, vermelho = mais caros do mês (cerca de 1 em cada 4 dias; preços iguais ficam sempre com a mesma cor).
-   Verde nunca passa do preço do meio de todo o calendário, e vermelho nunca fica abaixo dele. */
+/* Verde = mais baratos do mês, cinza ("r") = mais caros do mês (cerca de 1 em cada 4 dias; preços iguais ficam sempre com a mesma cor).
+   Verde nunca passa do preço do meio de todo o calendário, e cinza nunca fica abaixo dele. */
 function cores(precos) {
   const mes = {}, cor = {}, tudo = Object.values(precos).sort((a, b) => a - b), meio = tudo[tudo.length >> 1];
   Object.entries(precos).forEach(([d, p]) => (mes[d.slice(0, 7)] = mes[d.slice(0, 7)] || []).push([d, p]));
@@ -189,7 +206,7 @@ function varTag(x, small) {
                : `<span class="var up${small ? " sm" : ""}" title="Subiu desde a busca anterior">${icon("up")}subiu ${money(x)}</span>`;
 }
 /* ---------- Render: alertas ---------- */
-const EV = { meta: ["trophy", "green"], alerta: ["bell", "red"], queda: ["down", "green"], duvida: ["ext", "orange"], acabou: ["clock", ""] };
+const EV = { meta: ["bell", "red", "Alerta vermelho"], alerta: ["bell", "red", "Alerta vermelho"], queda: ["down", "green", "Baixou"], duvida: ["ext", "orange", "Confira antes"], acabou: ["clock", "", "Acabou"] };
 const evWhen = (s) => {
   const t = parseTs(s); if (!t) return "";
   const h = t.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }), k = (d) => d.toDateString(), o = new Date(Date.now() - 864e5);
@@ -200,33 +217,48 @@ const vistoEm = (s) => evWhen(s).replace(/ (?=\d\d:)/, " às ");
 function pintarEm(el, html) { if (el._h === html) return false; el._h = html; el.innerHTML = html; return true; }
 /* busca parada (o computador que pesquisa desligou): os preços podem ter mudado, então nada de "passagem barata" nem de "hoje" */
 const velho = () => { const t = parseTs(data?.atualizado_em); return !!t && Date.now() - t > Math.max((data.intervalo_min || 30) * 12e4 + 9e5, 24e5); };
+/* Três cores, sempre com o mesmo sentido:
+   vermelho = chegou no preço da pessoa (alto do app e notificação); laranja = barato demais, conferir antes; verde = baixou, mas ainda acima do limite (só no app). */
+function alertas() {
+  if (velho()) return { ap: [], b: null, queda: null };
+  const meus = diasAviso(), n = npax();
+  const ap = [...(data.alerta_preco || []), ...(data.ofertas || [])].filter((a) => meus.includes(a.data) && Math.round(a.total / n) <= limite()).sort((x, y) => !!x.duvida - !!y.duvida || x.total - y.total);
+  const queda = ap.length ? null : (data.eventos || []).filter((e) => e.tipo === "queda" && meus.includes(e.data) && Date.now() - parseTs(e.em) < 864e5)
+    .map((e) => ({ ...e, p: menorDe(e.data), visto: +(/R\$\s?([\d.]+)/.exec(e.titulo)?.[1] || "0").replace(/\./g, "") }))
+    .filter((e) => e.p && e.p <= e.visto * 1.01 && Math.round(e.p / n) > limite()).sort((x, y) => x.p - y.p)[0] || null;
+  return { ap, b: ap[0] || null, queda };
+}
 function renderAlerts() {
-  const parou = (renderAlerts.parou = velho()), meus = diasAviso(), ev = (Array.isArray(data.eventos) ? data.eventos : []).filter((e) => !e.data || meus.includes(e.data));
-  const ap = [...(data.alerta_preco || []), ...(data.ofertas || [])].filter((a) => !parou && meus.includes(a.data) && a.total / npax() <= limite()).sort((a, b) => a.total - b.total);
-  let top = "", vigia = "";
-  if (ap.length) {
-    const b = ap[0];
-    top = `<div class="alarme superficie" role="alert"><p class="rotulo${b.duvida ? " duvida" : ""}">${icon("bell")}${b.duvida ? "Preço baixo demais: confira" : "Passagem barata encontrada"}</p>
-      <strong class="total">${money(b.total)}</strong>
-      <p>${esc(dLong(b.data))}, ${esc(b.cia)} ${esc(b.dep)}, ${b.stops === 0 ? "direto" : "1 parada"}</p>
-      <p class="apoio">Total para ${pessoas()}, ${esc(b.como)}. ${b.duvida ? "Pode ser o preço de 1 pessoa só." : `Dentro do seu aviso de ${money(limite())} por pessoa.`}${/, na /.test(b.como) ? " Compre só na empresa indicada e confira o total." : ""}${ap.length > 1 ? ` Tem mais ${ap.length - 1} ${ap.length > 2 ? "opções" : "opção"}.` : ""}</p>
-      <div class="acoes-2">${safeUrl(b.link) ? `<a class="botao principal" href="${esc(b.link)}" target="_blank" rel="noopener">Ver e comprar</a>` : ""}<button type="button" class="botao" data-open-day="${esc(b.data)}|${esc(b.id || "")}">Ver no app</button></div></div>`;
+  const parou = (renderAlerts.parou = velho()), n = npax(), meus = diasAviso(), { ap, b, queda } = alertas();
+  const ev = (data.eventos || []).filter((e) => !e.data || meus.includes(e.data)), red = !!b && !b.duvida;
+  let top = "";
+  if (b) {
+    const loja = lojaDe(b.cia), link = loja ? loja[1](b.data, data, n, dayOf(b.data)?.voos.find((v) => v.id === b.id)?.dest) : safeUrl(b.link), mais = ap.length - 1;
+    top = `<section class="alarme ${red ? "vermelho" : "laranja"}" role="alert"><div>
+      <p class="rotulo">${icon(red ? "bell" : "ext")}${red ? "Alerta vermelho" : "Confira antes de comprar"}</p>
+      <p class="alarme-preco"><strong class="total">${money(b.total)}</strong> <span>para ${pessoas()}${n > 1 ? `, ${money(Math.round(b.total / n))} cada` : ""}</span></p>
+      <p class="alarme-voo">${esc(dLong(b.data))}. ${esc(b.cia)} ${esc(b.dep)}, ${b.stops === 0 ? "direto" : "1 parada"}${/mala 23/.test(b.como) ? ", com mala grande" : ""}.</p>
+      <p>${red ? `Chegou no seu preço: até ${money(limite())} por pessoa.` : "Barato demais. Pode ser o preço de 1 pessoa só."}${mais ? ` Tem mais ${mais} ${mais > 1 ? "opções" : "opção"}.` : ""}</p></div>
+      <div class="acoes-2">${link ? `<a class="botao principal" href="${esc(link)}" target="_blank" rel="noopener">${loja ? `Comprar na ${loja[0]}` : "Ver e comprar"}</a>` : ""}<button type="button" class="botao" data-open-day="${esc(b.data)}|${esc(b.id || "")}">Ver no app</button></div></section>`;
   }
-  if (!ligado()) {
-    vigia = `<div class="vigia superficie">${icon("bell")}<p>Quer saber quando o preço cair?<small>O app te avisa, mesmo fechado.</small></p><button type="button" class="botao tonal" data-sino>Ligar avisos</button></div>`;
-  } else {
-    vigia = `<div class="vigia superficie">${icon("bell")}<p>${meus.length ? `Avisos para <b>${listaDias(meus)}</b><small>Até ${money(limite())} por pessoa</small>` : "Os dias dos seus avisos já passaram."}</p><button type="button" class="botao tonal" data-sino aria-label="Mudar os avisos">Mudar</button></div>`;
-  }
+  pintarEm($("#alarme"), top);
+  pintarEm($("#alerts"), queda ? `<div class="vigia baixou superficie">${icon("down")}<p><b>Baixou para ${money(queda.p)}</b><small>${esc(dShort(queda.data))}. ${esc(queda.texto)}. Ainda acima do seu limite.</small></p><button type="button" class="botao tonal" data-day="${esc(queda.data)}">Ver dia</button></div>` : "");
+  const on = ligado(), m = Math.min(...meus.map((d) => menorDe(d) ?? Infinity)) / n;
+  pintarEm($("#vigia"), `<div class="vigia superficie">${icon("bell")}<p>${!meus.length ? "Os dias dos seus avisos já passaram."
+    : b ? `<b>Avisos para ${listaDias(meus)}</b><small>Até ${money(limite())} por pessoa.</small>`
+    : `<b>Sem alerta vermelho agora</b><small>Ele aparece quando chegar a ${money(limite())} por pessoa.${isFinite(m) ? ` ${parou ? "O menor visto foi" : "O menor hoje é"} ${money(Math.round(m))}.` : ""}</small>`}</p><button type="button" class="botao tonal" data-sino${on ? ' aria-label="Mudar os avisos"' : ""}>${on ? "Mudar" : "Ligar avisos"}</button></div>`);
   const row = (e) => {
-    const [ic, c] = EV[e.tipo] || EV.alerta;
-    return `<li><span class="ev-ic ${c}">${icon(ic)}</span><div><b>${esc(e.titulo)}</b><p>${e.data ? `Voo de ${ddmm(e.data)} · ` : ""}${esc(e.texto)}</p></div><time>${evWhen(e.em)}</time></li>`;
+    const [ic, c, nome] = EV[e.tipo] || EV.queda;
+    return `<li><span class="ev-ic ${c}">${icon(ic)}</span><div><small class="ev-nivel ${c}">${nome}</small><b>${esc(String(e.titulo).replace(/^Acabou: /, ""))}</b><p>${e.data ? `Voo de ${ddmm(e.data)}. ` : ""}${esc(e.texto)}</p></div><time>${evWhen(e.em)}</time></li>`;
   };
   const open = $("#hist .evs")?.open;
   pintarEm($("#hist"), ev.length ? `<details class="superficie fold evs"${open ? " open" : ""}><summary>Últimos avisos${icon("chev")}</summary><ul>${ev.slice(0, 8).map(row).join("")}</ul></details>` : "");
-  pintarEm($("#alerts"), top); pintarEm($("#vigia"), vigia);
-  document.title = ap.length ? `${money(ap[0].total)} · Passagens` : "Passagens";
-  const b = $("#av-dia"); if (b) { const foco = b === document.activeElement; b.outerHTML = avDia(b.dataset.avDia); if (foco) $("#av-dia").focus({ preventScroll: true }); }
+  $("#bell").classList.toggle("alerta", red); $("#bell").setAttribute("aria-label", red ? "Avisos de preço. Há um alerta vermelho" : "Avisos de preço");
+  document.title = red ? `Alerta vermelho: ${money(b.total)}` : "Passagens";
+  const a = $("#av-dia"); if (a) { const foco = a === document.activeElement; a.outerHTML = avDia(a.dataset.avDia); if (foco) $("#av-dia").focus({ preventScroll: true }); }
 }
+/* bolinha vermelha no ícone do app: aparece com a notificação e some quando a pessoa abre */
+const limparSelo = () => { try { navigator.clearAppBadge?.()?.catch(() => {}); } catch {} };
 
 /* ---------- Links de busca para qualquer data ---------- */
 function gfLink(iso, trip = data, n = npax(), direto = false) {
@@ -237,7 +269,12 @@ function gfLink(iso, trip = data, n = npax(), direto = false) {
   const tfs = btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   return `https://www.google.com/travel/flights/search?tfs=${tfs}&hl=pt-BR&curr=BRL&gl=BR`;
 }
-const golLink = (iso, trip = data, n = npax()) => `https://b2c.voegol.com.br/compra/busca-parceiros?pv=br&tipo=DF&de=${trip.de[0]}&para=${trip.para[0]}&ida=${iso.slice(8, 10)}-${iso.slice(5, 7)}-${iso.slice(0, 4)}&ADT=${n}&CHD=0&INF=0`;
+/* Site de cada companhia, já no dia, no trecho e com o grupo certo */
+const golLink = (iso, trip = data, n = npax(), dest) => `https://b2c.voegol.com.br/compra/busca-parceiros?pv=br&tipo=DF&de=${trip.de[0]}&para=${dest || trip.para[0]}&ida=${iso.slice(8, 10)}-${iso.slice(5, 7)}-${iso.slice(0, 4)}&ADT=${n}&CHD=0&INF=0`;
+const latamLink = (iso, trip = data, n = npax(), dest) => `https://www.latamairlines.com/br/pt/oferta-voos?origin=${trip.de[0]}&inbound=null&outbound=${iso}T12%3A00%3A00.000Z&destination=${dest || trip.para[0]}&adt=${n}&chd=0&inf=0&trip=OW&cabin=Economy&redemption=false&sort=RECOMMENDED`;
+const azulLink = (iso, trip = data, n = npax(), dest) => `https://www.voeazul.com.br/br/pt/home/selecao-voo?c%5B0%5D.ds=${trip.de[0]}&c%5B0%5D.std=${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(0, 4)}&c%5B0%5D.as=${dest || trip.para[0]}&p%5B0%5D.t=ADT&p%5B0%5D.c=${n}&p%5B0%5D.cp=false&f.dl=3&f.dr=3&cc=BRL`;
+const LOJA = { gol: ["Gol", golLink], latam: ["LATAM", latamLink], azul: ["Azul", azulLink] };
+const lojaDe = (cia) => LOJA[CIAS.exec(cia || "")?.[1].toLowerCase()] || null;
 
 /* ---------- 1. Busca: quem, para onde, quando ---------- */
 /* nomes do grupo: só neste aparelho; sem nome, vale o número da pessoa */
@@ -273,24 +310,53 @@ function renderQuem() {
       <button type="button" class="botao-icone" data-pax="-1" aria-label="Menos uma pessoa"${n <= 1 ? " disabled" : ""}>−</button><output aria-live="polite">${n}</output><button type="button" class="botao-icone" data-pax="1" aria-label="Mais uma pessoa"${n >= 9 ? " disabled" : ""}>+</button></div>
     <div class="bloco" style="margin-block-start:16px"><h3>Nomes</h3><p class="apoio">Se quiser. Ficam só neste aparelho.</p>
       ${Array.from({ length: n }, (_, i) => `<label class="nome-linha">${bola(i)}<span class="so-leitor">Nome da pessoa ${i + 1}</span><input class="entrada" data-nome="${i}" maxlength="40" autocomplete="off" autocapitalize="words" enterkeyhint="done" placeholder="${i === 0 ? "Você" : `Pessoa ${i + 1}`}" value="${esc(nomeDe(i))}"></label>`).join("")}</div>
-    <p class="fine left">Os preços são de adulto. Criança e bebê podem ter outro valor: confira no site da empresa antes de pagar.</p>`);
+    <p class="fine left">Os preços são de adulto. Criança e bebê podem ter outro valor: confira no site da companhia antes de pagar.</p>`);
 }
 
-/* ---------- 2. Faixa de dias ---------- */
-function renderDays(centrar) {
-  const E = $("#days"), ds = ordem();
-  const mudou = pintarEm(E, ds.map((d) => {
-    const t = dObj(d), on = d === ui.day, p = precoDia(d), c = data.cor[d];
-    return `<button type="button" class="dia-perto${c === "g" ? " barato" : ""}" aria-pressed="${on}" data-day="${d}" aria-label="${dLong(d)}, ${p ? money(p) : "sem preço"}${c === "g" ? ", dia barato" : ""}"><span>${WD[t.getDay()].toLowerCase()} ${t.getDate()} ${MES[t.getMonth()]}</span><strong>${p ? money(p) : "—"}</strong></button>`;
-  }).join(""));
-  $("#days-h").innerHTML = `Voo direto, total para ${pessoas()}${Object.values(data.cor).includes("g") ? ". <b>Verde</b>: dia barato" : ""}`;
-  const k = ds.indexOf(ui.day);
-  $(".nav.antes").disabled = k <= 0; $(".faixa-dias .nav:not(.antes)").disabled = k < 0 || k >= ds.length - 1;
-  if (mudou || centrar) {
-    const b = $('[aria-pressed="true"]', E);
-    if (b) E.scrollTo({ left: b.offsetLeft - E.offsetLeft - (E.clientWidth - b.offsetWidth) / 2, behavior: centrar && !calmo() ? "smooth" : "auto" });
-  }
+/* ---------- 2. Preço por dia ---------- */
+/* Os dias vêm em grupos: primeiro os da viagem, depois cada mês. "Mais barato" é sempre dentro do grupo que está na tela. */
+function grupos() {
+  const todos = ordem(), t = diasPadrao().filter((d) => dayOf(d)), mes = {}, G = [];
+  if (t.length) G.push({ id: "viagem", nome: "Sua viagem", dias: t });
+  if (todos.length > t.length) todos.forEach((d) => (mes[d.slice(0, 7)] = mes[d.slice(0, 7)] || []).push(d));
+  Object.entries(mes).forEach(([k, dias]) => { const m = MESL[+k.slice(5) - 1]; G.push({ id: k, nome: m[0].toUpperCase() + m.slice(1), dias }); });
+  return G;
 }
+function renderDays() {
+  const G = grupos(), g = G.find((x) => x.id === ui.grupo && x.dias.includes(ui.day)) || G.find((x) => x.dias.includes(ui.day)) || G[0], E = $("#days"), S = $("#grupos");
+  $("#quando").hidden = !g; if (!g) return;
+  ui.grupo = g.id;
+  const red = new Set(alertas().ap.filter((a) => !a.duvida).map((a) => a.data)), ps = g.dias.map(precoDia).filter(Boolean), min = Math.min(...ps), varia = ps.some((p) => p > min);
+  const f = document.activeElement, foco = f && (E.contains(f) || S.contains(f)) ? (f.dataset.day ? `[data-day="${f.dataset.day}"]` : `[data-grupo="${f.dataset.grupo}"]`) : "";
+  S.hidden = G.length < 2;
+  pintarEm(S, G.map((x) => `<button type="button" data-grupo="${x.id}" aria-pressed="${x === g}">${x.nome}</button>`).join(""));
+  pintarEm(E, g.dias.map((d) => {
+    const t = dObj(d), p = precoDia(d), alerta = red.has(d), menor = varia && p === min, bom = menor || (g.id !== "viagem" && data.cor[d] === "g"), selo = alerta ? "Alerta" : menor ? "Mais barato" : "";
+    return `<button type="button" class="dia${bom ? " bom" : ""}${alerta ? " alerta" : menor ? " menor" : ""}" aria-pressed="${d === ui.day}" data-day="${d}" aria-label="${dLong(d)}, ${p ? money(p) : "sem preço"}${selo ? `, ${selo.toLowerCase()}` : ""}"><span class="dia-sem">${WD[t.getDay()].toLowerCase()}</span><span class="dia-num">${t.getDate()}</span><strong>${p ? money(p) : "—"}</strong><span class="dia-selo">${selo}</span></button>`;
+  }).join(""));
+  if (foco) $(`#quando ${foco}`)?.focus({ preventScroll: true });
+  $("#days-h").textContent = `Total para ${pessoas()}, voo direto.`;
+  posDias();
+}
+/* leva a faixa até a página do dia escolhido, sempre com os dias inteiros; não mexe se a pessoa só rolou */
+function posDias() {
+  const E = $("#days"), w = E.clientWidth, b = $('[aria-pressed="true"]', E);
+  if (!w || !b) return;
+  const k = `${ui.grupo}|${ui.day}|${w}`;
+  if (E._pos !== k) {
+    const junto = E._pos?.startsWith(ui.grupo + "|") && E._pos.endsWith("|" + w), vao = 6, n = Math.max(1, Math.round((w + vao) / (b.offsetWidth + vao))), c = [...E.children], i = c.indexOf(b);
+    E._pos = k;
+    if (!junto || b.offsetLeft < E.scrollLeft - 4 || b.offsetLeft + b.offsetWidth > E.scrollLeft + w + 4) E.scrollTo({ left: c[Math.floor(i / n) * n].offsetLeft, behavior: junto ? smooth() : "auto" });
+  }
+  setas();
+}
+function setas() {
+  const E = $("#days"), fim = E.scrollWidth - E.clientWidth;
+  $("#setas").hidden = fim < 4;
+  $("#setas .antes").disabled = E.scrollLeft < 4; $("#setas .depois").disabled = E.scrollLeft > fim - 4;
+}
+$("#days").addEventListener("scroll", setas, { passive: true });
+if (window.ResizeObserver) new ResizeObserver(() => data && posDias()).observe($("#days"));
 
 /* ---------- 3. Sugestões ---------- */
 const vooDe = (id, x = dayOf(ui.day)) => x?.voos.find((v) => v.id === id) || null;
@@ -328,9 +394,10 @@ function visibleFlights() {
 const paradaTxt = (v) => (v.stops === 0 ? "direto" : `1 parada${v.via ? " em " + esc(v.via) : ""}`);
 /* a queda ou alta é do menor preço do dia: aparece junto do voo que mudou, não de outro */
 const mudou = (v, x) => (!ui.tar && x.menor != null && Math.abs(v.total - x.menor) < 2 ? varTag(x.variacao) : "");
+const noAlerta = (v, x) => alertas().ap.some((a) => !a.duvida && a.data === x.data && a.id === v.id);
 function cartao(v, x) {
   const n = npax(), p = priceOf(v), s = sugestoes(x).filter((y) => y[2] === v).map((y) => y[0]);
-  const selos = [...s.filter((t) => t !== "Com mala grande" && t !== "Direto"), v.stops === 0 && x.minimo_hist != null && v.total <= x.minimo_hist ? "Menor preço já visto" : ""].filter(Boolean).map((t) => `<span class="${/barato|Menor/.test(t) ? "bom" : ""}">${t}</span>`).join("") + mudou(v, x);
+  const selos = (noAlerta(v, x) ? `<span class="alerta">Alerta vermelho</span>` : "") + [...s.filter((t) => t !== "Com mala grande" && t !== "Direto"), v.stops === 0 && x.minimo_hist != null && v.total <= x.minimo_hist ? "Menor preço já visto" : ""].filter(Boolean).map((t) => `<span class="${/barato|Menor/.test(t) ? "bom" : ""}">${t}</span>`).join("") + mudou(v, x);
   return `<article class="voo superficie" data-voo="${esc(v.id)}"${LARGO.matches && ui.open === v.id ? ' aria-current="true"' : ""}>
     ${selos ? `<div class="voo-selos">${selos}</div>` : ""}
     <span class="hora">${esc(v.dep)} → ${arrTxt(v.arr)}</span><strong class="total">${money(p)}</strong>
@@ -338,10 +405,10 @@ function cartao(v, x) {
     <span class="voo-pessoa">${n > 1 ? `${money(Math.round(p / n))} por pessoa` : "com taxas"}</span>
     <button type="button" class="voo-abrir" data-open="${esc(v.id)}" aria-label="${esc(v.cia)} ${esc(v.dep)}, ${money(p)}: ver como comprar">Ver como comprar${icon("chev")}</button></article>`;
 }
-/* dia do calendário sem horários lidos: há o preço, os voos aparecem no Google */
+/* dia do calendário sem horários lidos: há o preço, os horários estão no site de cada companhia */
 function soPreco(x) {
-  return `<div class="superficie vazio" style="padding-block:28px">${icon("clock")}<h2>${money(x.p)} para ${pessoas()}</h2><p class="apoio">Voo direto, preço visto ${vistoEm(x.em)}. Os horários desse dia aparecem no Google.</p>
-    <a class="botao principal" href="${esc(x.link_gf)}" target="_blank" rel="noopener">Ver horários e comprar</a>${avDia(x.data)}</div>`;
+  return `<div class="superficie vazio" style="padding-block:28px">${icon("clock")}<h2>${money(x.p)} para ${pessoas()}</h2><p class="apoio">Voo direto, preço visto ${vistoEm(x.em)}. Veja os horários no site da companhia.</p>
+    <div class="lojas">${Object.values(LOJA).map(([nome, f]) => `<a class="botao" href="${esc(f(x.data))}" target="_blank" rel="noopener">${nome}</a>`).join("")}</div>${avDia(x.data)}</div>`;
 }
 function renderFlights() {
   const x = dayOf(ui.day), seco = !!x?.fora && !x.voos.length, l = visibleFlights(), nf = nFiltros();
@@ -362,17 +429,6 @@ function renderFlights() {
 }
 
 /* ---------- 5. Detalhe do voo ---------- */
-function sitesBlock(v) {
-  if (!v.sites?.length) return "";
-  const ok = v.sites.filter((s) => !s.suspeito), base = ok.length ? ok : v.sites;
-  const max = Math.max(...v.sites.map((s) => s.total)), min = Math.min(...base.map((s) => s.total));
-  const rows = v.sites.slice(0, 8).map((s) => {
-    const w = s.suspeito ? 0 : max === min ? 100 : 35 + ((max - s.total) / (max - min)) * 65;
-    return `<div class="site${s.total === min ? " best" : ""}"><span class="sn">${esc(s.site)}${s.cia ? ` <em>oficial</em>` : s.suspeito ? ` <em class="sus">baixo demais, confira</em>` : ""}</span>
-      <span class="sb"><i style="width:${w.toFixed(0)}%"></i></span><b>${money(s.total)}</b></div>`;
-  }).join("");
-  return `<section><h3>Preço em cada loja</h3><div class="sites">${rows}</div></section>`;
-}
 function golBlock(v) {
   if (!v.gol) return "";
   const t = v.gol;
@@ -392,12 +448,12 @@ function renderVoo() {
   $$(".voo").forEach((c) => (v && largo && c.dataset.voo === v.id ? c.setAttribute("aria-current", "true") : c.removeAttribute("aria-current")));
   if (!v) { pintarEm(alvo, ""); if (aberto(DVOO)) fecharDlg(DVOO); return; }
   const n = npax(), bse = raw.viagens.find((t) => t.id === data.id)?.adultos || n, p = priceOf(v);
-  const gol = safeUrl(v.link_gol), gf = safeUrl(v.link) || safeUrl(x.link_gf), buy = gol || gf;
-  const comprar = buy ? `<a class="botao principal${largo ? " largo-total" : ""}" id="comprar" href="${esc(buy)}" target="_blank" rel="noopener">Ver e comprar${icon("ext")}</a>` : "";
+  const loja = lojaDe(v.cia), gf = safeUrl(v.link) || safeUrl(x.link_gf), buy = loja ? loja[1](x.data, data, n, v.dest) : gf;
+  const comprar = buy ? `<a class="botao principal${largo ? " largo-total" : ""}" id="comprar" href="${esc(buy)}" target="_blank" rel="noopener">${loja ? `Comprar na ${loja[0]}` : "Ver e comprar"}${icon("ext")}</a>` : "";
   const nota = v.avaliacao === "baixo" ? "O Google considera este preço baixo." : v.avaliacao === "alto" ? "O Google considera este preço alto." : "";
   const dado = (ic, t) => `<p class="linha-dado">${icon(ic)}<span>${t}</span></p>`;
   const separado = n > 1 ? `<section><h3>Comprar juntos ou separado?</h3><p class="apoio">Às vezes sobram poucos lugares no preço menor, e comprar em partes sai mais barato. Vale a pena se 1 pessoa custar menos de <b>${money(Math.round(p / n))}</b>.</p>
-      <div class="separado">${[1, 2].filter((q) => q < n).map((q) => `<a class="chip" href="${esc(gfLink(x.data, data, q, v.stops === 0))}" target="_blank" rel="noopener">Preço para ${q}${icon("ext")}</a>`).join("")}</div></section>` : "";
+      <div class="separado">${[1, 2].filter((q) => q < n).map((q) => `<a class="chip" href="${esc(loja ? loja[1](x.data, data, q, v.dest) : gfLink(x.data, data, q, v.stops === 0))}" target="_blank" rel="noopener">Preço para ${q}${icon("ext")}</a>`).join("")}</div></section>` : "";
   pintarEm(alvo, `<section>
       <p class="apoio">${esc(dLong(x.data))}</p>
       <div class="trajeto"><div><b class="hora">${esc(v.dep)}</b><small>${esc(data.rota.de_nome)}</small></div>
@@ -407,13 +463,13 @@ function renderVoo() {
         <p class="apoio">${n > 1 ? `${money(Math.round(p / n))} por pessoa, ` : ""}com taxas${ui.tar ? (ui.tar === "classic" ? " e mala grande" : ", mala grande e remarcação") : ""}</p>${mudou(v, x) ? `<p>${mudou(v, x)}</p>` : ""}
         ${n !== bse ? `<p class="apoio">Estimado para ${pessoas()}. Confira o total no site antes de pagar.</p>` : ""}</div>
       ${largo ? comprar : ""}
-      <div class="acoes">${avDia(x.data)}<button type="button" class="link" id="mandar">${icon("share")}<span>Compartilhar</span></button>${gol && gf ? `<a class="link" href="${esc(gf)}" target="_blank" rel="noopener">Comparar no Google</a>` : ""}</div>
+      <div class="acoes">${avDia(x.data)}<button type="button" class="link" id="mandar">${icon("share")}<span>Compartilhar</span></button></div>
     </section>
     <section><h3>Antes de comprar</h3>
-      ${dado("plane", `<b>${esc(v.cia)}</b>. ${x.fora ? `Preço visto ${vistoEm(x.em)}.` : v.vendedor ? `Este preço é ${v.vendedor_cia ? "da própria empresa" : `da loja ${esc(v.vendedor)}`}.` : "Confira quem vende antes de pagar."}${nota ? " " + nota : ""}`)}
-      ${dado("bag", ui.tar ? (ui.tar === "classic" ? "Já com mala grande e escolha de assento." : "Com mala grande, e dá para remarcar ou pedir reembolso.") : v.total_malas ? `Mochila e mala de mão incluídas. Com mala grande: <b>${money(v.total_malas)}</b>.` : "Mochila e mala de mão incluídas. Mala grande é paga à parte, no site da empresa.")}
-      ${dado("ext", `Você paga no site ${gol ? "da Gol" : "da empresa ou da loja"}, nunca aqui.`)}
-    </section>${golBlock(v)}${sitesBlock(v)}${separado}`);
+      ${dado("plane", `<b>${esc(v.cia)}</b>. ${x.fora ? `Preço visto ${vistoEm(x.em)}.` : v.vendedor ? "Preço da própria companhia." : `Confirme o preço no site ${loja ? "da " + loja[0] : "da companhia"} antes de pagar.`}${nota ? " " + nota : ""}`)}
+      ${dado("bag", ui.tar ? (ui.tar === "classic" ? "Já com mala grande e escolha de assento." : "Com mala grande, e dá para remarcar ou pedir reembolso.") : v.total_malas ? `Mochila e mala de mão incluídas. Com mala grande: <b>${money(v.total_malas)}</b>.` : "Mochila e mala de mão incluídas. Mala grande é paga à parte, no site da companhia.")}
+      ${dado("ext", `Você paga no site ${loja ? "da " + loja[0] : "da companhia"}, nunca aqui.${loja?.[0] === "LATAM" && gf ? ` Se ele não abrir, <a class="link" href="${esc(gf)}" target="_blank" rel="noopener">veja no Google</a>.` : ""}`)}
+    </section>${golBlock(v)}${separado}`);
   pintarEm($("#voo-pe"), largo ? "" : `<div class="quanto"><strong class="total">${money(p)}</strong>${n > 1 ? `para ${pessoas(n)}` : "com taxas"}</div>${comprar}`);
   ui.zap = `${data.rota.de_nome} → ${data.rota.para_nome}, ${dLong(x.data).toLowerCase()}\n${money(p)} para ${pessoas(n)}${n > 1 ? ` (${money(Math.round(p / n))} cada)` : ""}\n${v.cia} ${v.dep}, ${v.stops === 0 ? "direto" : "1 parada"}${buy ? `\nVer e comprar: ${buy}` : ""}`;
 }
@@ -428,7 +484,7 @@ LARGO.addEventListener?.("change", () => { if (aberto(DVOO)) fecharDlg(DVOO); if
 /* ---------- Movimento ---------- */
 const calmo = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.hidden;
 const surgir = () => { if (calmo()) return; $$("#flights .voo").slice(0, 6).forEach((c, i) => c.animate([{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }], { duration: 380, delay: i * 35, easing: "cubic-bezier(.16,1,.3,1)", fill: "backwards" })); };
-const vizinho = (k) => { const l = ordem(), i = l.indexOf(ui.day); return i < 0 ? null : l[i + k] || null; };
+
 /* muda a quantidade de pessoas: todos os totais da tela acompanham na hora */
 function mudarPax(k) {
   const p = perfil(); if (!p) return;
@@ -530,7 +586,7 @@ if (diaLink) history.replaceState(history.state, "", location.pathname);
 function irDia(d) { if (data && dayOf(d) && !$("#app").hidden) { $$("dialog").filter((x) => aberto(x) && x !== DV).reverse().forEach(fecharDlg); setDay(d); scrollTo({ top: 0 }); } else diaLink = d; }
 function render() {
   if (diaLink && dayOf(diaLink)) { ui.day = diaLink; diaLink = null; }
-  if (!ui.day || !dayOf(ui.day)) ui.day = [data.rota?.preferida, data.destaques?.melhor?.data, data.dias?.[0]?.data, ordem()[0]].find((d) => d && dayOf(d)) || null;
+  if (!ui.day || !dayOf(ui.day)) ui.day = [alertas().b?.data, data.rota?.preferida, data.destaques?.melhor?.data, data.dias?.[0]?.data, ordem()[0]].find((d) => d && dayOf(d)) || null;
   renderTrips(); renderMeta(); renderBusca(); renderAlerts(); renderDays(); renderSug(); renderFlights(); renderVoo(); renderChart();
 }
 function setDay(d) {
@@ -538,7 +594,7 @@ function setDay(d) {
   const outro = d !== ui.day;
   ui.day = d; ui.open = null; ui.all = false;
   if (dayOf(d).fora) ui.tar = "";
-  renderBusca(); renderDays(true); renderSug(); renderFlights(); renderVoo(); renderChart();
+  renderBusca(); renderDays(); renderSug(); renderFlights(); renderVoo(); renderChart();
   if (outro) surgir();
 }
 /* Busca os preços novos. Só pede quando vale a pena: app na tela e dados com mais de 4 min e meio. */
@@ -573,28 +629,29 @@ function guardados() {
     if (p?.viagens?.length && Date.now() - parseTs(p.gerado_em) < 3 * 864e5) { load(p); render(); pronto(); }
   } catch { raw = data = null; }
 }
-const SEEN = "passagens.visto";
+/* recado na hora em que o alerta chega com o app aberto; quem acabou de abrir já vê o cartão no alto */
+const AVISADO = "passagens.avisado";
 function notifyNew(first) {
-  const meus = diasAviso(), e = (data.eventos || []).find((x) => !x.data || meus.includes(x.data));
-  if (!e || !["meta", "alerta", "queda", "duvida"].includes(e.tipo)) return;
-  const key = `${data.id}|${e.em}|${e.titulo}`;
-  if (LS.getItem(SEEN) === key) return;
-  LS.setItem(SEEN, key);
-  const t = parseTs(e.em);
-  if (!t || Date.now() - t > (first ? 30 : 60) * 60000) return;   // aviso antigo: fica só na lista
-  const head = { meta: "Meta atingida!", alerta: "Passagem barata!", queda: "O preço caiu", duvida: "Preço baixo: confira" }[e.tipo];
-  $("#toast").innerHTML = `${icon("bell")}<div><b>${esc(head)}</b><p>${esc(e.titulo)}${e.data ? ` · voo de ${ddmm(e.data)}` : ""}</p><small>${esc(e.texto)}</small></div><button type="button" class="link" data-toast-day="${esc(e.data || "")}">Ver</button>`;
+  const { b, queda } = alertas(), n = npax();
+  const a = b ? { c: b.duvida ? "laranja" : "vermelho", h: b.duvida ? "Confira antes de comprar" : "Alerta vermelho", ic: "bell", p: b.total, d: b.data, s: `${dLong(b.data)}, ${b.cia} ${b.dep}` }
+    : queda ? { c: "verde", h: "O preço baixou", ic: "down", p: queda.p, d: queda.data, s: `${dLong(queda.data)}. Ainda acima do seu limite.` } : null;
+  const k = a && [data.id, a.c, a.d, Math.round(a.p / n)].join("|");
+  if (!a || LS.getItem(AVISADO) === k) return;
+  LS.setItem(AVISADO, k); if (first) return;
+  $("#toast").className = `toast ${a.c}`;
+  $("#toast").innerHTML = `${icon(a.ic)}<div><b>${a.h}</b><p>${money(a.p)} para ${pessoas()}</p><small>${esc(a.s)}</small></div><button type="button" class="link" data-toast-day="${esc(a.d)}">Ver</button>`;
   $("#toast").hidden = false;
-  try { navigator.vibrate?.([200, 100, 200]); } catch {}
+  try { navigator.vibrate?.(a.c === "verde" ? 200 : [400, 150, 400]); } catch {}
   clearTimeout(notifyNew.t); notifyNew.t = setTimeout(() => ($("#toast").hidden = true), 20000);
 }
 /* recado curto no alto da tela (ou dentro da folha dos avisos, quando ela está aberta) */
 function recado(titulo, texto) {
   if (aberto($("#notif"))) { $("#av-msg").textContent = `${titulo}. ${texto}`; return; }
-  $("#toast").innerHTML = `${icon("bell")}<div><b>${esc(titulo)}</b><p>${esc(texto)}</p></div>`; $("#toast").hidden = false;
+  $("#toast").className = "toast"; $("#toast").innerHTML = `${icon("bell")}<div><b>${esc(titulo)}</b><p>${esc(texto)}</p></div>`; $("#toast").hidden = false;
   clearTimeout(notifyNew.t); notifyNew.t = setTimeout(() => ($("#toast").hidden = true), 5000);
 }
 function startApp() {
+  limparSelo();
   guardados(); refresh(true);
   setInterval(() => refresh(), POLL_MS);
   setInterval(() => { if (data && !document.hidden) renderMeta(); }, 15000);
@@ -644,6 +701,7 @@ function abrirCal(avisos = false) {
     const quais = mm.length > 5 ? `${mm.length} dias de ${m}` : `${mm.length > 1 ? mm.slice(0, -1).join(", ") + " e " : ""}${mm[mm.length - 1]} ${m}`;
     return `<button type="button" class="${c}" data-cal-ir="${l[0]}|${p}"><span>${t}</span><b>${money(p)}</b><small>${quais}</small></button>`;
   };
+  const verm = new Set(alertas().ap.filter((a) => !a.duvida).map((a) => a.data));   // só o alerta é vermelho no app
   $("#cal-a").innerHTML = atalho(menor, "g", "Mais barato") + atalho(maior, "r", "Mais caro");
   const meses = [], a = dObj(ds[0]), z = dObj(ds[ds.length - 1]);
   for (let t = new Date(a.getFullYear(), a.getMonth(), 1, 12); t <= z; t = new Date(t.getFullYear(), t.getMonth() + 1, 1, 12)) meses.push(t);
@@ -653,7 +711,7 @@ function abrirCal(avisos = false) {
     const i0 = y === a.getFullYear() && m === a.getMonth() ? Math.max(1, a.getDate() - a.getDay()) : 1;   // semanas que já passaram não aparecem
     let c = "";
     for (let i = i0; i <= n; i++) {
-      const d = isoDe(new Date(y, m, i, 12)), p = P[d], cor = data.cor[d] || "", on = marc ? marc.has(d) : d === ui.day, pos = i === i0 ? ` style="grid-column:${new Date(y, m, i, 12).getDay() + 1}"` : "";
+      const d = isoDe(new Date(y, m, i, 12)), p = P[d], cor = !marc && verm.has(d) ? "al" : data.cor[d] || "", on = marc ? marc.has(d) : d === ui.day, pos = i === i0 ? ` style="grid-column:${new Date(y, m, i, 12).getDay() + 1}"` : "";
       c += p || (on && marc) ? `<button type="button" class="cd ${cor}${viagem.includes(d) ? " v" : ""}${on ? " on" : ""}" data-cal="${d}"${pos}${marc ? ` aria-pressed="${on}"` : on ? ` aria-current="date"` : ""} aria-label="${dLong(d)}, ${p ? money(p) : "sem voo direto"}${cor === "g" ? ", entre os mais baratos do mês" : cor === "r" ? ", entre os mais caros do mês" : ""}${viagem.includes(d) ? ", dia da viagem" : ""}"><b>${i}</b><small>${p ? curto(p) : "—"}</small></button>`
              : `<span class="cd off"${pos}><b>${i}</b></span>`;
     }
@@ -697,7 +755,7 @@ CAL.addEventListener("click", (e) => {
   if (e.target === CAL) { fecharDlg(CAL); return; }   // toque fora da folha
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.cal && marc) { marcar(b); return; }
-  if (b.dataset.cal) { fecharDlg(CAL); setDay(b.dataset.cal); $("#cal-b").focus({ preventScroll: true }); $(".faixa-dias").scrollIntoView({ behavior: smooth(), block: "center" }); return; }
+  if (b.dataset.cal) { fecharDlg(CAL); setDay(b.dataset.cal); $("#cal-b").focus({ preventScroll: true }); $("#quando").scrollIntoView({ behavior: smooth(), block: "center" }); return; }
   if (b.dataset.calIr) {   // leva até o mês e faz piscar todos os dias com esse preço
     const [d, p] = b.dataset.calIr.split("|"), alvo = $(`#cal-m [data-cal="${d}"]`);
     $("#cal-m").scrollTo({ top: alvo.closest("section").offsetTop, behavior: smooth() });
@@ -728,11 +786,15 @@ document.addEventListener("click", (ev) => {
   if (b.id === "b-filtros") { abrirDlg($("#filtros")); return; }
   if (b.id === "b-direto") { ui.direct = !ui.direct; filtrou(); return; }
   if (b.dataset.trip) { setTrip(b.dataset.trip); return; }
-  if (b.dataset.anda) { setDay(vizinho(+b.dataset.anda)); return; }
+  if (b.dataset.anda) { const E = $("#days"); E.scrollBy({ left: +b.dataset.anda * (E.clientWidth + 6), behavior: smooth() }); return; }
+  if (b.dataset.grupo) {   // abre o grupo já no dia mais barato dele
+    const g = grupos().find((x) => x.id === b.dataset.grupo); if (!g) return;
+    const l = g.dias.filter(precoDia); ui.grupo = g.id; setDay(l.sort((x, y) => precoDia(x) - precoDia(y) || (x < y ? -1 : 1))[0] || g.dias[0]); return;
+  }
   if (b.dataset.day) { setDay(b.dataset.day); return; }
   if (b.dataset.openDay) {
     const [d, id] = b.dataset.openDay.split("|");
-    semFiltro(); setDay(d); if (vooDe(id)) { ui.all = true; renderFlights(); abrirVoo(id); } else $(".faixa-dias").scrollIntoView({ behavior: smooth(), block: "start" });
+    semFiltro(); setDay(d); if (vooDe(id)) { ui.all = true; renderFlights(); abrirVoo(id); } else $("#quando").scrollIntoView({ behavior: smooth(), block: "start" });
     return;
   }
   if (b.id === "all") { ui.all = true; renderFlights(); return; }
@@ -749,7 +811,7 @@ $$(".folha").forEach((d) => d.addEventListener("click", (e) => { if (e.target ==
 $("#ordem").addEventListener("change", (e) => { ui.sort = e.target.value; filtrou(); });
 $("#f-direct").addEventListener("change", (e) => { ui.direct = e.target.checked; filtrou(); });
 
-document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { limparSelo(); refresh(); } });
 addEventListener("focus", () => refresh());
 addEventListener("online", () => refresh());
 addEventListener("scroll", () => $(".topo").classList.toggle("scrolled", scrollY > 8), { passive: true });
@@ -831,7 +893,7 @@ async function ligar() {
     if ((await Notification.requestPermission()) !== "granted") return avisos(true);
     const tem = await inscricao(), sub = tem && LS.getItem(SELO) ? tem : await inscrever(tem);
     await mandar(inscr(sub)); LS.setItem(AV_ENV, Date.now());
-    (await swReg()).showNotification("Avisos ligados ✓", { body: "Na próxima busca chega uma confirmação. Depois, só quando a passagem ficar barata.", icon: "icon-192.png", badge: "badge-96.png", tag: "ligou" });
+    (await swReg()).showNotification("Avisos ligados ✓", { body: "Na próxima busca chega uma confirmação. Depois, só o alerta vermelho.", icon: "icon-192.png", badge: "badge-96.png", tag: "ligou" });
   } catch (e) {
     $("#av-body").insertAdjacentHTML("beforeend", `<p class="av-warn">Não consegui ligar agora. Confira a internet e tente de novo.</p>`);
   }
@@ -846,13 +908,13 @@ $("#notif").addEventListener("click", async (e) => {
   const b = e.target.closest("button"); if (!b) return;
   if (b.id === "av-on") ligar();
   if (b.id === "av-off") desligar();
-  if (b.id === "av-test") (await swReg()).showNotification("Passagem barata! (teste)", { body: "É assim que o aviso aparece. Toque para abrir o app.", icon: "icon-192.png", badge: "badge-96.png", tag: "teste" });
+  if (b.id === "av-test") (await swReg()).showNotification("🔴 ALERTA VERMELHO (teste)", { body: "É assim que ele chega. Toque para abrir o app.", icon: "alerta-192.png", badge: "badge-96.png", tag: "teste", requireInteraction: true, vibrate: [400, 150, 400, 150, 400] });
 });
 $("#notif").addEventListener("input", (e) => { if (e.target.id === "lim") $("#lim-v").textContent = money(+e.target.value); });
 $("#notif").addEventListener("change", async (e) => {
   if (e.target.id !== "lim") return;
   LS.setItem(LIM, e.target.value);
-  renderAlerts();
+  renderAlerts(); renderDays(); renderFlights();
   const r = await salvarAviso(), s = $("#notif .lim small"); if (r === null || !s) return;
   s.textContent = r ? "Salvo ✓ Vale a partir da próxima busca." : "Sem conexão agora. O app tenta salvar de novo quando você abrir.";
 });
@@ -910,11 +972,11 @@ $("#help").addEventListener("click", () => guia(true));
 
 /* ---------- Passeio guiado: destaca os botões de verdade, um por vez ---------- */
 const PASSOS = [
-  [".faixa-dias", "O preço de cada dia", "Arraste para o lado e toque em um dia. Preço em verde é dia barato."],
-  ["#cal-b", "Ou veja o mês inteiro", "Abre o calendário com todos os preços: verde é barato, vermelho é caro."],
+  ["#quando", "O preço de cada dia", "Toque em um dia para ver os voos. O mais barato vem marcado em verde."],
+  ["#cal-b", "Ou veja o mês inteiro", "Abre o calendário com todos os preços: verde é barato, cinza é caro."],
   ["#c-quem", "Quem vai?", "Mude a quantidade de pessoas e todos os totais mudam na hora."],
-  ["#flights .voo", "Toque no voo", "Você vê o total, a mala, o preço em cada loja e o botão para comprar no site da empresa."],
-  ["#bell", "Ligue os avisos", "Escolha os dias e até quanto quer pagar. O app te chama, mesmo fechado."],
+  ["#flights .voo", "Toque no voo", "Você vê o total, a mala e o botão que abre o site da companhia para comprar."],
+  ["#bell", "Ligue os avisos", "Escolha os dias e até quanto quer pagar. Chegou no preço, vem o alerta vermelho, mesmo com o app fechado."],
 ];
 let passo = -1;
 function passeio() {
