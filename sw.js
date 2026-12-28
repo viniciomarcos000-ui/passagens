@@ -1,7 +1,7 @@
 /* Passagens: abre sem internet, atualiza sozinho e recebe os avisos com o app fechado.
    A cada versão nova, troque o número aqui e nos ?v= do index.html. */
-const V = "passagens-v30";
-const CASCA = ["./", "style.css?v=30", "app.js?v=30", "globo.js?v=30", "video-capa.jpg?v=30", "manifest.webmanifest", "icon-192.png", "icon-180.png", "alerta-192.png", "badge-96.png"];
+const V = "passagens-v31";
+const CASCA = ["./", "style.css?v=31", "app.js?v=31", "globo.js?v=31", "video-capa.jpg?v=31", "manifest.webmanifest", "icon-192.png", "icon-180.png", "alerta-192.png", "badge-96.png"];
 
 self.addEventListener("install", (e) => e.waitUntil((async () => {
   const c = await caches.open(V);
@@ -18,7 +18,7 @@ const ate = (p, ms) => Promise.race([p, new Promise((_, n) => setTimeout(() => n
 async function pagina(url) {
   const c = await caches.open(V);
   try {
-    const r = await ate(fetch(url, { cache: "no-cache" }), 6000);
+    const r = await ate(fetch(url, { cache: "no-cache" }), 3500);
     if (r.ok) { c.put("./", r.clone()); return r; }
     return (await c.match("./")) || r;
   } catch { return (await c.match("./")) || Response.error(); }
@@ -41,18 +41,29 @@ self.addEventListener("push", (e) => {
   /* alerta vermelho (ou laranja): ícone vermelho, vibração forte, bolinha no ícone do app e fica na tela do computador até a pessoa ver */
   const forte = d.nivel === "vermelho" || d.nivel === "laranja";
   if (forte) try { self.navigator.setAppBadge?.(1)?.catch(() => {}); } catch {}
-  e.waitUntil(self.registration.showNotification(d.title || "Passagens", {
+  e.waitUntil(Promise.all([forte && avisarTela(), self.registration.showNotification(d.title || "Passagens", {
     body: d.body || "Tem novidade no preço das passagens.",
     icon: forte ? "alerta-192.png" : "icon-192.png", badge: "badge-96.png", tag: d.tag || "passagem", renotify: true, requireInteraction: forte,
     vibrate: forte ? [400, 150, 400, 150, 400] : [200, 100, 200], data: { url: d.url || "./" },
-  }));
+  })]));
+});
+/* app aberto na hora do alerta: uma das telas toca o sino e busca os preços */
+async function avisarTela() {
+  const l = await self.clients.matchAll({ type: "window" });
+  (l.find((c) => c.visibilityState === "visible") || l[0])?.postMessage({ som: true });
+}
+/* "Testar com o app fechado": espera uns segundos e mostra o aviso */
+self.addEventListener("message", (e) => {
+  const ms = Math.min(15000, +e.data?.teste || 0); if (!ms) return;
+  e.waitUntil(new Promise((ok) => setTimeout(ok, ms)).then(() => self.registration.showNotification("🔴 ALERTA VERMELHO (teste)", {
+    body: "Chegou com o app fechado. Está tudo certo.", icon: "alerta-192.png", badge: "badge-96.png", tag: "teste", renotify: true, requireInteraction: true, vibrate: [400, 150, 400, 150, 400], data: { url: "./" } })));
 });
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
-  const raiz = self.registration.scope, u = new URL(e.notification.data?.url || "./", raiz), url = u.href.startsWith(raiz) ? u.href : raiz, dia = new URL(url).searchParams.get("dia");
+  const raiz = self.registration.scope, u = new URL(e.notification.data?.url || "./", raiz), url = u.href.startsWith(raiz) ? u.href : raiz, q = new URL(url).searchParams, dia = q.get("dia"), volta = q.get("volta");
   e.waitUntil((async () => {
     const l = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-    for (const c of l) if ("focus" in c) { try { const w = await c.focus(); (w || c).postMessage("aviso"); if (dia) (w || c).postMessage({ dia }); return; } catch {} }
+    for (const c of l) if ("focus" in c) { try { const w = await c.focus(); (w || c).postMessage("aviso"); if (dia) (w || c).postMessage({ dia, volta }); return; } catch {} }
     await self.clients.openWindow(url);
   })());
 });

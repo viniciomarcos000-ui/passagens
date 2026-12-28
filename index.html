@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Passagens</title>
-<meta name="description" content="Acompanha o preço das passagens João Pessoa → Rio, mostra os dias mais baratos no calendário e avisa quando fica barato.">
+<meta name="description" content="Preço das passagens João Pessoa e Rio, só ida ou ida e volta: os dias mais baratos no calendário e um aviso quando fica barato.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Passagens">
-<meta property="og:description" content="Os dias mais baratos para voar de João Pessoa ao Rio, com aviso quando o preço cai.">
+<meta property="og:description" content="Ida e volta ou só ida entre João Pessoa e Rio: os dias mais baratos, com aviso quando o preço cai.">
 <meta property="og:image" content="https://viniciomarcos000-ui.github.io/passagens/icon-512.png">
 <meta property="og:image:alt" content="Avião branco em fundo azul">
 <meta name="twitter:card" content="summary">
@@ -18,17 +18,20 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Passagens">
+<link rel="preconnect" href="https://api.github.com" crossorigin>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <script>/* cor escolhida, antes de desenhar a tela, para não piscar */
 (() => { let c = null; try { c = localStorage.getItem("passagens.cor"); } catch {}
   document.documentElement.dataset.cor = c === "preto" || c === "branco" ? c : matchMedia("(prefers-color-scheme: dark)").matches ? "preto" : "branco"; })();</script>
-<link rel="stylesheet" href="style.css?v=30">
+<link rel="stylesheet" href="style.css?v=31">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-mochila" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 11a6 6 0 0 1 12 0v7.5a1.5 1.5 0 0 1-1.500 1.500h-9A1.500 1.500 0 0 1 6 18.500z"/><path d="M9.500 5.500V4.700A1.700 1.700 0 0 1 11.200 3h1.600a1.700 1.700 0 0 1 1.700 1.700v.8M9 20v-5.500h6V20M10 10.200h4"/></g></symbol>
+  <symbol id="i-volta" viewBox="0 0 24 24"><path d="M4 9h13M13.500 5.500 17 9l-3.500 3.500M20 15.500H7M10.500 12 7 15.500l3.500 3.500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-bag" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="7.5" width="16" height="12.5" rx="2.5"/><path d="M9 7.5V5.5a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 5.5v2M9 11v5M15 11v5"/></g></symbol>
   <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.8l2.5 5.1 5.6.8-4 3.9 1 5.6-5.1-2.7-5 2.7 1-5.6-4.1-3.9 5.6-.8z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></symbol>
   <symbol id="i-trophy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7"/></g></symbol>
@@ -61,7 +64,7 @@
   <div class="gate-globo" aria-hidden="true"><canvas id="globe" class="globo"></canvas></div>
   <form id="login" class="gate-card" autocomplete="on" novalidate>
     <h1>Passagens</h1>
-    <p class="gate-s">O preço de João Pessoa para o Rio, o dia todo, e um aviso quando ficar barato.</p>
+    <p class="gate-s">Ida e volta ou só ida entre João Pessoa e Rio, com aviso quando ficar barato.</p>
     <label class="fld"><span>Login</span><input id="l-user" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" required></label>
     <label class="fld"><span>Senha</span><input id="l-pass" name="password" type="password" autocomplete="current-password" enterkeyhint="go" required></label>
     <p id="l-err" class="gate-err" role="alert" hidden>Login ou senha incorretos.</p>
@@ -98,7 +101,7 @@
       <button id="v-x" class="vbtn" type="button">Pular</button>
     </div>
     <div class="vid-q">
-      <video id="v" playsinline preload="none" poster="video-capa.jpg?v=30"></video>
+      <video id="v" playsinline preload="none" poster="video-capa.jpg?v=31"></video>
       <button id="v-prev" class="vid-z l" type="button" aria-label="Voltar uma parte"></button>
       <button id="v-pp" class="vid-z c" type="button" aria-label="Pausar ou continuar"></button>
       <button id="v-next" class="vid-z r" type="button" aria-label="Próxima parte"></button>
@@ -120,6 +123,7 @@
       <div><h2 id="cal-h">Escolha a data</h2><p id="cal-s"></p></div>
       <button id="cal-x" class="botao-icone" type="button" aria-label="Fechar o calendário"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
+    <div id="cal-p" class="segmento cal-p" role="group" aria-label="Ida ou volta" hidden></div>
     <div id="cal-a" class="cal-a"></div>
     <div id="cal-m" class="cal-m" tabindex="-1"></div>
     <div id="cal-l" class="cal-l"><p><span><i class="g"></i>mais baratos do mês</span><span><i class="r"></i>mais caros do mês</span><span id="cal-v"><i class="v"></i>dias da viagem</span></p><small id="cal-q"></small></div>
@@ -159,9 +163,8 @@
     <div class="painel-topo"><h2 id="filtros-h">Filtros</h2><button type="button" class="botao-icone" data-fechar aria-label="Fechar"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
     <div class="painel-corpo">
       <label class="chave"><span class="chave-texto"><strong>Só voo direto</strong><span class="apoio">Esconde os voos com parada</span></span><input id="f-direct" type="checkbox" role="switch"></label>
-      <div class="bloco" id="f-tar" style="margin-block-start:20px"><h3>O que vem incluso</h3><div class="segmento" role="group" aria-label="Tipo de tarifa"><button type="button" data-tar="" aria-pressed="true">Mais barata</button><button type="button" data-tar="classic" aria-pressed="false">Com mala</button><button type="button" data-tar="flex" aria-pressed="false">Flexível</button></div><p id="tar-info" class="apoio" style="margin-block-start:8px"></p></div>
-      <div class="bloco"><h3>Horário de saída</h3><div class="chips" role="group" aria-label="Horário de saída"><button type="button" class="chip" data-per="" aria-pressed="true">Qualquer</button><button type="button" class="chip" data-per="manha" aria-pressed="false">Manhã</button><button type="button" class="chip" data-per="tarde" aria-pressed="false">Tarde</button><button type="button" class="chip" data-per="noite" aria-pressed="false">Noite</button><button type="button" class="chip" data-per="madrugada" aria-pressed="false">Madrugada</button></div></div>
-      <div class="bloco"><h3>Aeroporto de chegada</h3><div class="chips" role="group" aria-label="Aeroporto de chegada"><button type="button" class="chip" data-aero="" aria-pressed="true">Tanto faz</button><button type="button" class="chip" data-aero="GIG" aria-pressed="false">Galeão</button><button type="button" class="chip" data-aero="SDU" aria-pressed="false">Santos Dumont</button></div></div>
+      <div class="bloco" style="margin-block-start:20px"><h3>Horário de saída</h3><div class="chips" role="group" aria-label="Horário de saída"><button type="button" class="chip" data-per="" aria-pressed="true">Qualquer</button><button type="button" class="chip" data-per="manha" aria-pressed="false">Manhã</button><button type="button" class="chip" data-per="tarde" aria-pressed="false">Tarde</button><button type="button" class="chip" data-per="noite" aria-pressed="false">Noite</button><button type="button" class="chip" data-per="madrugada" aria-pressed="false">Madrugada</button></div></div>
+      <div class="bloco"><h3>Aeroporto no Rio</h3><div class="chips" role="group" aria-label="Aeroporto no Rio"><button type="button" class="chip" data-aero="" aria-pressed="true">Tanto faz</button><button type="button" class="chip" data-aero="GIG" aria-pressed="false">Galeão</button><button type="button" class="chip" data-aero="SDU" aria-pressed="false">Santos Dumont</button></div></div>
     </div>
     <div class="painel-pe"><button type="button" class="botao" id="clear">Limpar</button><button type="button" class="botao principal" data-fechar id="f-ver">Ver voos</button></div>
   </div>
@@ -173,19 +176,35 @@
     <div class="painel-pe"><div id="voo-pe" style="display:contents"></div></div>
   </div>
 </dialog>
+<!-- o que vai na mala -->
+<dialog id="mala" class="folha" tabindex="-1" aria-labelledby="mala-h">
+  <div class="painel">
+    <div class="painel-topo"><h2 id="mala-h">O que vai na mala?</h2><button type="button" class="botao-icone" data-fechar aria-label="Fechar"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <div class="painel-corpo" id="mala-c"></div>
+    <div class="painel-pe"><button type="button" class="botao principal" data-fechar>Pronto</button></div>
+  </div>
+</dialog>
+<!-- teste do alerta: som, notificação e o que conferir em cada aparelho -->
+<dialog id="teste" class="folha" tabindex="-1" aria-labelledby="teste-h">
+  <div class="painel">
+    <div class="painel-topo"><h2 id="teste-h">Teste do alerta</h2><button type="button" class="botao-icone" data-fechar aria-label="Fechar"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <div class="painel-corpo" id="teste-c"></div>
+    <div class="painel-pe" id="teste-p"></div>
+  </div>
+</dialog>
 <dialog id="notif" class="folha" tabindex="-1" aria-labelledby="notif-h">
   <div class="painel">
     <div class="painel-topo"><h2 id="notif-h">Avisos de preço</h2><button type="button" class="botao-icone" data-fechar aria-label="Fechar"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
     <div class="painel-corpo">
       <div class="segmento abas" role="group" aria-label="Partes dos avisos"><button type="button" data-aba="meus" aria-pressed="true">Meus avisos</button><button type="button" data-aba="ultimos" aria-pressed="false">Últimos</button><button type="button" data-aba="grafico" aria-pressed="false">Gráfico</button></div>
-      <div data-parte="meus"><div id="av-estado"></div><p class="av-s">Escolha os dias e até quanto quer pagar. Ligue em cada celular e computador.</p>
+      <div data-parte="meus"><div id="av-estado"></div>
       <div id="av-body" aria-live="polite"></div><p id="av-msg" role="status"></p>
-      <h3 class="niveis-h">O que cada cor quer dizer</h3>
+      <details class="cores-av"><summary>O que cada cor quer dizer</summary>
       <ul class="niveis">
         <li class="vermelho"><b>Vermelho: chegou no seu preço</b><span>Fica no alto do app e vira notificação no celular e no computador.</span></li>
         <li class="verde"><b>Verde: baixou</b><span>Ainda acima do seu limite. Só aparece no app.</span></li>
         <li class="laranja"><b>Laranja: barato demais</b><span>Também vira notificação, mas pode ser erro: confira antes de pagar.</span></li>
-      </ul></div>
+      </ul></details></div>
       <div data-parte="ultimos" id="hist" hidden></div>
       <div data-parte="grafico" id="graf" hidden>
         <h3 class="niveis-h">Como o preço mudou</h3>
@@ -206,9 +225,9 @@
       </div>
       <ol class="steps">
         <li><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg><p><b>A gente pesquisa por você.</b> Várias vezes por hora, o dia todo, só nas companhias aéreas: Gol, LATAM e Azul.</p></li>
-        <li><svg class="ic" aria-hidden="true"><use href="#i-cal"/></svg><p><b>Toque em um dia.</b> O mais barato vem marcado em verde. A lista mostra os melhores voos desse dia, e “Ver todos” abre o resto.</p></li>
-        <li><svg class="ic" aria-hidden="true"><use href="#i-ext"/></svg><p><b>A compra é no site da companhia.</b> Este app não vende nada: toque no voo, depois em “Comprar”, e pague lá.</p></li>
-        <li><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg><p><b>Alerta vermelho.</b> Aparece quando a passagem chega no seu preço. Ligue no sino, em cada celular e computador.</p></li>
+        <li><svg class="ic" aria-hidden="true"><use href="#i-cal"/></svg><p><b>Escolha ida e volta ou só ida.</b> Depois a data, as pessoas e a mala. O dia mais barato vem marcado em verde.</p></li>
+        <li><svg class="ic" aria-hidden="true"><use href="#i-ext"/></svg><p><b>A compra é no site da companhia.</b> Este app não vende nada: toque em “Comprar” e pague lá. Na ida e volta são duas compras, uma para cada voo.</p></li>
+        <li><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg><p><b>Alerta vermelho.</b> Aparece quando a passagem chega no seu preço. Toque no sino, ligue em cada aparelho e use “Testar aviso” para ouvir o som.</p></li>
       </ol>
       <h3 class="cores-h" id="cores-h">Cor do app</h3>
       <div id="cores" class="segmento" role="group" aria-labelledby="cores-h"><button type="button" data-cor-app="branco">Branco</button><button type="button" data-cor-app="preto">Preto</button><button type="button" data-cor-app="auto">Automático</button></div>
@@ -237,21 +256,25 @@
   </div>
 
   <main class="pagina">
+    <div id="tipo" class="segmento tipo" role="group" aria-label="Tipo de viagem" hidden><button type="button" data-tipo="iv" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-volta"/></svg>Ida e volta</button><button type="button" data-tipo="ida" aria-pressed="true"><svg class="ic" aria-hidden="true"><use href="#i-jet"/></svg>Só ida</button></div>
     <!-- a resposta primeiro: a melhor passagem de hoje; vermelho, laranja ou verde quando há alerta -->
     <section class="abertura" aria-label="Melhor opção">
       <div id="melhor" aria-live="polite"><div class="melhor superficie"><div><h2 class="rotulo">Buscando os preços de agora…</h2><i class="osso" style="width:170px;height:34px;margin-block:10px"></i><i class="osso" style="width:70%"></i></div></div></div>
       <div class="globo-lugar" aria-hidden="true"><canvas id="globo" class="globo"></canvas></div>
     </section>
 
-    <div class="busca superficie" role="group" aria-label="Sua viagem">
-      <button type="button" class="campo" id="c-quem" aria-haspopup="dialog"><span class="campo-texto"><span class="campo-rotulo">Quem vai?</span><span class="campo-valor" id="v-quem">…</span></span><span id="v-caps"></span></button>
-      <button type="button" class="campo" id="c-onde" aria-haspopup="dialog"><span class="campo-texto"><span class="campo-rotulo">Para onde?</span><span class="campo-valor" id="v-onde">…</span></span></button>
-      <button type="button" class="campo" id="cal-b" aria-haspopup="dialog"><span class="campo-texto"><span class="campo-rotulo">Quando?</span><span class="campo-valor" id="cal-d">…</span></span></button>
+    <div class="busca superficie" id="busca" role="group" aria-label="Sua viagem">
+      <button type="button" class="campo" id="c-onde" aria-haspopup="dialog"><span class="campo-texto"><span class="campo-rotulo">Para onde</span><span class="campo-valor" id="v-onde">…</span></span></button>
+      <button type="button" class="campo" id="cal-b" aria-haspopup="dialog"><span class="campo-texto"><span class="campo-rotulo" id="cal-r">Data</span><span class="campo-valor" id="cal-d">…</span></span></button>
+      <button type="button" class="campo" id="cal-volta" aria-haspopup="dialog" hidden><span class="campo-texto"><span class="campo-rotulo">Volta</span><span class="campo-valor" id="cal-vd">…</span></span></button>
+      <button type="button" class="campo" id="c-quem" aria-haspopup="dialog"><span class="campo-texto"><span class="campo-rotulo">Quem vai</span><span class="campo-valor" id="v-quem">…</span></span><span id="v-caps"></span></button>
+      <button type="button" class="campo" id="c-mala" aria-haspopup="dialog"><span class="campo-texto"><span class="campo-rotulo">Mala</span><span class="campo-valor" id="v-mala">…</span></span></button>
     </div>
 
     <section class="quando superficie" id="quando" aria-labelledby="h-quando">
       <div class="quando-topo">
         <h2 id="h-quando">Preço por dia</h2>
+        <div id="leg" class="segmento leg" role="group" aria-label="Ida ou volta" hidden></div>
         <div id="grupos" class="segmento" role="group" aria-label="Quais dias mostrar" hidden></div>
         <div id="setas" class="setas" hidden>
           <button type="button" class="botao-icone antes" data-anda="-1" aria-label="Dias anteriores"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></button>
@@ -274,7 +297,7 @@
     </section>
   </main>
 </div>
-<script src="globo.js?v=30"></script>
-<script src="app.js?v=30"></script>
+<script src="globo.js?v=31"></script>
+<script src="app.js?v=31"></script>
 </body>
 </html>

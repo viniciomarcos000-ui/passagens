@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "Passagens João Pessoa → Rio",
+  "name": "Passagens João Pessoa e Rio",
   "short_name": "Passagens",
-  "description": "Acompanha o preço das passagens João Pessoa → Rio, mostra os dias mais baratos no calendário e avisa quando fica barato.",
+  "description": "Preço das passagens João Pessoa e Rio, só ida ou ida e volta: os dias mais baratos no calendário e um aviso quando fica barato.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -10,6 +10,10 @@
   "theme_color": "#f5f5f7",
   "lang": "pt-BR",
   "categories": ["travel"],
+  "shortcuts": [
+    { "name": "Ida e volta", "url": "./?tipo=iv", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "Só ida", "url": "./?tipo=ida", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] }
+  ],
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
