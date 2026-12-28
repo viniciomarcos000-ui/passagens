@@ -25,7 +25,7 @@
 <script>/* cor escolhida, antes de desenhar a tela, para não piscar */
 (() => { let c = null; try { c = localStorage.getItem("passagens.cor"); } catch {}
   document.documentElement.dataset.cor = c === "preto" || c === "branco" ? c : matchMedia("(prefers-color-scheme: dark)").matches ? "preto" : "branco"; })();</script>
-<link rel="stylesheet" href="style.css?v=33">
+<link rel="stylesheet" href="style.css?v=34">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -103,7 +103,7 @@
       <button id="v-x" class="vbtn" type="button">Pular</button>
     </div>
     <div class="vid-q">
-      <video id="v" playsinline preload="none" poster="video-capa.jpg?v=33"></video>
+      <video id="v" playsinline preload="none" poster="video-capa.jpg?v=34"></video>
       <button id="v-prev" class="vid-z l" type="button" aria-label="Voltar uma parte"></button>
       <button id="v-pp" class="vid-z c" type="button" aria-label="Pausar ou continuar"></button>
       <button id="v-next" class="vid-z r" type="button" aria-label="Próxima parte"></button>
@@ -300,7 +300,7 @@
     </section>
   </main>
 </div>
-<script src="globo.js?v=33"></script>
-<script src="app.js?v=33"></script>
+<script src="globo.js?v=34"></script>
+<script src="app.js?v=34"></script>
 </body>
 </html>

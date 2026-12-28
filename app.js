@@ -396,8 +396,8 @@ function cartaoEspera() {
   const [h, p, b, gira] = data.vazio ? [`Sem voos para ${nome} agora`, "O Google não mostra passagem saindo de João Pessoa nessas datas. O app procura de novo sozinho.", bot("data-onde", "Escolher outro lugar")]
     : semEnvio.has(c) ? ["O pedido não saiu", "Confira a internet. O app tenta de novo sozinho.", bot("data-pedir", "Tentar de novo")]
     : velho(casa) ? ["As buscas estão paradas", `Os preços de ${nome} chegam quando elas voltarem.`, ""]
-    : min > 20 ? ["Está demorando mais que o normal", `Peça de novo os preços de ${nome}.`, bot("data-pedir", "Pedir de novo")]
-    : [`Buscando os preços de ${nome}`, "Leva de 5 a 15 minutos. Pode fechar o app: eles ficam guardados aqui.", "", true];
+    : min > 12 ? ["Está demorando mais que o normal", `Peça de novo os preços de ${nome}.`, bot("data-pedir", "Pedir de novo")]
+    : [`Buscando os preços de ${nome}`, "Costuma levar uns 5 minutos. Pode fechar o app: eles ficam guardados aqui.", "", true];
   return `<section class="melhor superficie espera"><div><h2 class="rotulo">${gira ? `<i class="roda" aria-hidden="true"></i>` : ""}João Pessoa para ${nome}</h2><p class="melhor-dia">${h}</p><p class="melhor-voo">${p}</p></div><div class="acoes-2${b ? "" : " so-um"}">${b}<a class="botao" href="${esc(gfLink(dia, data))}" target="_blank" rel="noopener">Ver no Google</a></div></section>`;
 }
 const parVigiado = () => { const c = cfgIv(); return data === casa && ligado() && !!c?.on && c.ida.includes(ui.day) && c.volta.includes(ui.volta); };
